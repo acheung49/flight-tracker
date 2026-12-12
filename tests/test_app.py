@@ -159,3 +159,8 @@ def test_code_guessing_locked_after_5_tries(capsys):
     for i in range(5):
         c.post("/login/code", data={"email": "guess@example.com", "code": f"{(int(code) + i + 1) % 1000000:06d}"})
     assert c.post("/login/code", data={"email": "guess@example.com", "code": code}).status_code == 400
+
+
+def test_privacy_page_is_public():
+    r = TestClient(app).get("/privacy", follow_redirects=False)
+    assert r.status_code == 200 and "Privacy policy" in r.text

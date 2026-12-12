@@ -146,6 +146,12 @@ def service_worker():
                         headers={"Service-Worker-Allowed": "/"})
 
 
+@app.get("/privacy", response_class=HTMLResponse)
+def privacy(request: Request):
+    """Public page Google requires before the sign-in screen can be published."""
+    return page(request, "privacy.html")
+
+
 @app.get("/healthz", response_class=PlainTextResponse)
 def healthz():
     return "ok"
