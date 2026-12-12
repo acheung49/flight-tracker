@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% block body %}
+<div class="card"><div class="head {{ 'cash' if d.kind=='cash' }}">{{ d.title }}</div><div class="body">
+<p class="price" style="font-size:22px">{% if d.price_points %}{{ '{:,}'.format(d.price_points) }} points + ${{ '%.2f'|format(d.price_cash or 0) }} fees{% else %}${{ '%.0f'|format(d.price_cash or 0) }}{% endif %}</p>
+<p>{{ d.date }} · {{ d.stops }} stop(s){% if d.premium_pct is not none %} · {{ '%.0f'|format(d.premium_pct) }}% {{ d.cabin }}{% endif %}{% if d.seats_left %} · {{ d.seats_left }} seat(s) left{% endif %}{% if d.program %} · book with <b>{{ d.program }}</b>{% endif %}</p>
+<table><tr><th>Flight</th><th>From</th><th>To</th><th>Departs</th><th>Arrives</th><th>Cabin</th></tr>
+{% for s in d.segments %}<tr><td>{{ s.flight_number }}</td><td>{{ s.origin }}</td><td>{{ s.destination }}</td><td>{{ s.departs_at }}</td><td>{{ s.arrives_at }}</td><td>{{ s.cabin }}</td></tr>{% endfor %}</table>
+{% if d.extra.sample %}<p class="note">This is sample data. Add API keys to see real availability.</p>{% endif %}
+<h3>Approve this itinerary?</h3>
+<p class="muted">Approving does <b>not</b> buy anything or spend points. It logs your approval and opens the booking page for exactly this flight. You complete the purchase yourself on the airline or program site.</p>
+{% if request.query_params.get('need_confirm') %}<p class="note">Tick the box to confirm.</p>{% endif %}
+<form method="post" action="/deals/{{ deal_id }}/approve">
+ <label><input type="checkbox" name="confirm" value="true"> I approve booking {{ d.segments|map(attribute='flight_number')|join(' + ') or d.title }} on {{ d.date }}</label><br><br>
+ <div class="row"><button class="btn solid">Approve & open booking page</button>
+ <button class="btn grey" formaction="/deals/{{ deal_id }}/skip">Skip</button>
+ <a class="btn grey" href="/alerts/{{ alert_id }}">Back</a></div>
+</form></div></div>{% endblock %}

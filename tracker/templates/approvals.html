@@ -1,0 +1,4 @@
+{% extends "base.html" %}{% block body %}<h2>Approvals</h2>
+<div class="card"><div class="body"><table><tr><th>When (UTC)</th><th>Status</th><th>Itinerary</th></tr>
+{% for r in rows %}<tr><td>{{ r.created_at }}</td><td>{{ r.status }}</td><td><a href="/deals/{{ r.deal_id }}">{{ r.note or ('deal ' ~ r.deal_id) }}</a></td></tr>{% endfor %}
+</table></div></div>{% endblock %}

@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% block body %}
+<h2>{{ a.origin }} → {{ a.destination }} <span class="muted">{{ a.start_date }} – {{ a.end_date }} · {{ a.cabin|title }}</span></h2>
+<div class="row"><form method="post" action="/alerts/{{ a.id }}/check"><button class="btn">🔍 Search again</button></form><a class="btn grey" href="/alerts/{{ a.id }}/edit">Edit filters</a></div>
+<div class="card"><div class="body">
+<h3>Flights ({{ flights|length }})</h3>
+{% if not flights %}<p class="muted">Nothing matches your filters right now. It will keep checking.</p>{% else %}
+<table><tr><th>Date</th><th>Flights</th><th>Program</th><th>Price</th><th>Stops</th><th>Premium</th><th></th></tr>
+{% for id, d, first in flights %}<tr>
+ <td>{{ d.date }}</td><td>{{ d.carriers|join(', ') }}<br><span class="muted">{{ d.segments|map(attribute='flight_number')|join(' · ') }}</span></td>
+ <td>{{ d.program or '—' }}</td>
+ <td class="price">{% if d.price_points %}{{ '{:,}'.format(d.price_points) }} pts<br><span class="muted">+ ${{ '%.0f'|format(d.price_cash or 0) }}</span>{% else %}${{ '%.0f'|format(d.price_cash) }}{% endif %}</td>
+ <td>{{ d.stops }}</td><td>{{ '%.0f'|format(d.premium_pct) ~ '%' if d.premium_pct is not none else '—' }}</td>
+ <td><a class="btn" href="/deals/{{ id }}">Review</a>{% if d.extra.sample %}<br><span class="muted">sample</span>{% endif %}</td></tr>{% endfor %}
+</table>{% endif %}
+{% if a.hotel_max_nightly %}<h3>Hotels at {{ a.destination }} ({{ hotels|length }})</h3>
+<table><tr><th>Hotel</th><th>Per night</th><th>Rating</th><th></th></tr>
+{% for id, d, first in hotels %}<tr><td>{{ d.title }}</td><td class="price">${{ '%.0f'|format(d.price_cash) }}</td><td>{{ d.extra.rating }}</td><td><a class="btn" href="{{ d.booking_url }}" target="_blank" rel="noopener">Open</a></td></tr>{% endfor %}
+</table>{% endif %}
+</div></div>{% endblock %}

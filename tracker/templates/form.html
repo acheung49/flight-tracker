@@ -1,0 +1,29 @@
+{% extends "base.html" %}{% block body %}
+<h2>{{ 'Edit' if a else 'New' }} alert</h2>
+<div class="card"><div class="body">
+<form class="grid" method="post" action="/alerts">
+ <input type="hidden" name="id" value="{{ a.id if a else '' }}">
+ <div class="full"><label>Type</label><select name="kind">
+   <option value="award" {{ 'selected' if not a or a.kind=='award' }}>Points / award (seats.aero)</option>
+   <option value="cash" {{ 'selected' if a and a.kind=='cash' }}>Cash fare (Google Flights)</option></select></div>
+ <div><label>Origin airports (comma separated)</label><input name="origin" required placeholder="PVG,SHA" value="{{ a.origin if a }}"></div>
+ <div><label>Destination airports</label><input name="destination" required placeholder="SFO,SJC" value="{{ a.destination if a }}"></div>
+ <div><label>Earliest departure</label><input type="date" name="start_date" required value="{{ a.start_date if a }}"></div>
+ <div><label>Latest departure</label><input type="date" name="end_date" required value="{{ a.end_date if a }}"></div>
+ <div><label>Minimum cabin</label><select name="cabin">{% for c in cabins %}<option value="{{ c }}" {{ 'selected' if (a and a.cabin==c) or (not a and c=='business') }}>{{ c|title }}</option>{% endfor %}</select></div>
+ <div><label>Travelers</label><input type="number" min="1" max="9" name="travelers" value="{{ a.travelers if a else 1 }}"></div>
+ <div><label>Max stops (blank = any)</label><input type="number" min="0" max="3" name="max_stops" value="{{ (a.max_stops if a.max_stops is not none else '') if a else 1 }}"></div>
+ <div><label>Min % of trip in this cabin or higher</label><input type="number" min="0" max="100" name="min_premium_pct" value="{{ a.min_premium_pct if a else 75 }}"></div>
+ <div><label>Max fees (award taxes) or max fare (cash), USD</label><input type="number" step="1" name="max_fees" value="{{ (a.max_fees|int if a.max_fees is not none else '') if a else 200 }}"></div>
+ <div><label>Max points (award only)</label><input type="number" step="1000" name="max_points" value="{{ (a.max_points or '') if a else 160000 }}"></div>
+ <div><label>Airlines (codes, blank = all)</label><input name="airlines" placeholder="UA,NH,CX" value="{{ a.airlines if a }}"></div>
+ <div><label>Programs (blank = all)</label><input name="programs" placeholder="aeroplan,alaska,united" value="{{ a.programs if a }}"></div>
+ <div><label>Hotel max per night, USD (blank = skip hotels)</label><input type="number" name="hotel_max_nightly" value="{{ (a.hotel_max_nightly|int if a.hotel_max_nightly else '') if a }}"></div>
+ <div><label>Hotel min rating</label><input type="number" step="0.1" min="0" max="5" name="hotel_min_rating" value="{{ a.hotel_min_rating if a and a.hotel_min_rating else 4.0 }}"></div>
+ <div class="full row">
+  <label><input type="checkbox" name="notify_email" value="true" {{ 'checked' if not a or a.notify_email }}> Email</label>
+  <label><input type="checkbox" name="notify_push" value="true" {{ 'checked' if not a or a.notify_push }}> Phone push</label>
+  <label><input type="checkbox" name="notify_sms" value="true" {{ 'checked' if a and a.notify_sms }}> SMS</label>
+ </div>
+ <div class="full"><button class="btn solid">Save and search</button></div>
+</form></div></div>{% endblock %}

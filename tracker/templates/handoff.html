@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% block body %}
+<div class="card"><div class="head">Approved: {{ d.title }}</div><div class="body">
+<p>Approval saved. Seats can disappear fast, so book now.</p>
+<p><a class="btn solid" href="{{ d.booking_url }}" target="_blank" rel="noopener">Open {{ d.program or 'booking' }} page ↗</a></p>
+<ol>
+ <li>Sign in to {{ d.program or 'the site' }} and search <b>{{ d.segments[0].origin if d.segments else '' }} → {{ d.segments[-1].destination if d.segments else '' }}</b> on <b>{{ d.date }}</b>.</li>
+ <li>Pick flights <b>{{ d.segments|map(attribute='flight_number')|join(' + ') }}</b>.</li>
+ {% if d.price_points %}<li>Expect about <b>{{ '{:,}'.format(d.price_points) }} points + ${{ '%.2f'|format(d.price_cash or 0) }}</b>. If the price differs, stop and check.</li>{% endif %}
+ <li>If points need a transfer from a card program, transfer only after you've confirmed the seat is still there.</li>
+</ol>
+<a class="btn grey" href="/alerts/{{ alert_id }}">Back to deals</a>
+</div></div>{% endblock %}
