@@ -40,6 +40,15 @@ Sign in, open **People**, and press **Load preset trip alerts**. Or just create 
 
 ## 4. Share it with family through Cloudflared
 
+**No Cloudflared yet?** You need a domain on Cloudflare (Cloudflare dashboard > Domain Registration, about $10/year).
+1. Cloudflare dashboard > **Zero Trust** (free plan) > Networks > Tunnels > **Create a tunnel** > Cloudflared, name it `home`.
+   Copy just the token after `--token` from the install command shown.
+2. Add a public hostname: subdomain `flights`, your domain, service **HTTP**, URL `local-flight-tracker:8000`.
+3. Home Assistant > Settings > Apps > App store > ⋮ > Repositories > add `https://github.com/brenner-tobias/addon-cloudflared`.
+   Install **Cloudflared**, set `tunnel_token`, Start. The log should show a registered tunnel connection.
+
+Already running Cloudflared? Use whichever matches your setup:
+
 The app listens on port **8099** on the Pi, and on `local-flight-tracker:8000` inside Home Assistant's network
 (check the exact **Hostname** on the app's Info page).
 
