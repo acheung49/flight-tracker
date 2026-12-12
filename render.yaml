@@ -1,0 +1,33 @@
+# Render Blueprint: Dashboard > New > Blueprint > pick this repo.
+# About $7/month for the web service + $0.25/month for the 1 GB disk that holds the database.
+services:
+  - type: web
+    name: flight-tracker
+    runtime: docker
+    plan: starter
+    healthCheckPath: /healthz
+    disk:
+      name: data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: TRACKER_BASE_URL      # set to your Render URL, e.g. https://flight-tracker-xxxx.onrender.com
+        sync: false
+      - key: ADMIN_EMAILS          # your email; you can invite others from the People page
+        sync: false
+      - key: SEATS_AERO_API_KEY
+        sync: false
+      - key: SERPAPI_API_KEY
+        sync: false
+      - key: SMTP_USER             # Gmail address that sends sign-in links and alerts
+        sync: false
+      - key: SMTP_PASSWORD         # Gmail app password
+        sync: false
+      - key: GOOGLE_CLIENT_ID      # optional: "Continue with Google"
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: CHECK_INTERVAL_MINUTES
+        value: "60"

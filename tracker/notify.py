@@ -18,17 +18,20 @@ def describe(d: Deal) -> str:
     return f"{d.date} {d.title}: {d.currency} {d.price_cash:,.0f}, {d.stops} stop(s)"
 
 
-def send(alert: Alert, new: list[tuple[int, Deal]]) -> list[str]:
+def send(alert: Alert, new: list[tuple[int, Deal]], to_email: str = "", is_admin: bool = True) -> list[str]:
+    """Email goes to the alert's owner. Phone push and SMS use the site owner's
+    ntfy topic / phone number, so they only fire for admin-owned alerts for now."""
     if not new:
         return []
     sent = []
-    subject = f"✈ {len(new)} new deal(s): {alert.origin} → {alert.destination}"
+    to_email = to_email or config.NOTIFY_EMAIL_TO
+    subject = f"✈ {len(new)} new deal(s): {alert.name or (alert.origin + ' → ' + alert.destination)}"
     lines = [f"• {describe(d)}\n  Review & approve: {config.BASE_URL}/deals/{i}" for i, d in new[:15]]
     body = "\n".join(lines)
 
-    if alert.notify_email and config.SMTP_USER and config.NOTIFY_EMAIL_TO:
+    if alert.notify_email and config.SMTP_USER and to_email:
         msg = EmailMessage()
-        msg["Subject"], msg["From"], msg["To"] = subject, config.SMTP_USER, config.NOTIFY_EMAIL_TO
+        msg["Subject"], msg["From"], msg["To"] = subject, f"{config.SMTP_FROM_NAME} <{config.SMTP_USER}>", to_email
         msg.set_content(body)
         with smtplib.SMTP(config.SMTP_HOST, config.SMTP_PORT) as s:
             s.starttls()
@@ -36,14 +39,14 @@ def send(alert: Alert, new: list[tuple[int, Deal]]) -> list[str]:
             s.send_message(msg)
         sent.append("email")
 
-    if alert.notify_push and config.NTFY_TOPIC:
+    if is_admin and alert.notify_push and config.NTFY_TOPIC:
         best_id, best = new[0]
         httpx.post(f"https://ntfy.sh/{config.NTFY_TOPIC}", content=body[:3500].encode(),
                    headers={"Title": subject.encode("ascii", "ignore").decode().strip(),
                             "Click": f"{config.BASE_URL}/deals/{best_id}", "Tags": "airplane"}, timeout=20)
         sent.append("push")
 
-    if alert.notify_sms and config.TWILIO_SID and config.NOTIFY_SMS_TO:
+    if is_admin and alert.notify_sms and config.TWILIO_SID and config.NOTIFY_SMS_TO:
         best_id, best = new[0]
         text = f"{subject}\nBest: {describe(best)}\n{config.BASE_URL}/deals/{best_id}"
         httpx.post(f"https://api.twilio.com/2010-04-01/Accounts/{config.TWILIO_SID}/Messages.json",

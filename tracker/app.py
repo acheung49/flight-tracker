@@ -1,18 +1,24 @@
 """Web UI.  Run:  uvicorn tracker.app:app --reload   then open http://localhost:8000"""
 from __future__ import annotations
+import secrets
 import threading
 import time
 from contextlib import asynccontextmanager
+from datetime import date, timedelta
 from pathlib import Path
 from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, PlainTextResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from . import config, db, runner
+from . import airports, auth, config, db, runner
 from .models import Alert, CABINS
 from .notify import describe
 
-templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
-templates.env.globals.update(describe=describe, config=config)
+HERE = Path(__file__).parent
+templates = Jinja2Templates(directory=str(HERE / "templates"))
+templates.env.globals.update(describe=describe, config=config, airport_label=airports.label)
+
+DEFAULT_POINTS = {"economy": 60000, "premium": 90000, "business": 160000, "first": 250000}
 
 
 def _poller():
@@ -27,116 +33,328 @@ def _poller():
 
 @asynccontextmanager
 async def lifespan(_):
+    if config.BASE_URL.startswith("https") and config.SECRET_KEY == "dev-only-change-me":
+        raise RuntimeError("Set SECRET_KEY to a long random value before running on the internet.")
+    for email in config.ADMIN_EMAILS:  # make sure the owner can always sign in
+        db.add_invite(email, None)
     if config.CHECK_INTERVAL_MINUTES > 0:
         threading.Thread(target=_poller, daemon=True).start()
     yield
 
 app = FastAPI(title="Flight Tracker", lifespan=lifespan)
+app.mount("/static", StaticFiles(directory=str(HERE / "static")), name="static")
 
 
-def _opt_int(v: str):
-    return int(v) if str(v).strip() != "" else None
+class NeedLogin(Exception):
+    pass
 
 
-def _opt_float(v: str):
-    return float(v) if str(v).strip() != "" else None
+@app.exception_handler(NeedLogin)
+def _to_login(request: Request, exc: NeedLogin):
+    return RedirectResponse("/login", status_code=303)
 
+
+def me(request: Request):
+    user = auth.current_user(request)
+    if not user:
+        raise NeedLogin()
+    return user
+
+
+def page(request: Request, name: str, ctx: dict | None = None, status: int = 200):
+    ctx = dict(ctx or {})
+    ctx.setdefault("user", auth.current_user(request))
+    return templates.TemplateResponse(request, name, ctx, status_code=status)
+
+
+def own_alert(user, alert_id: int) -> Alert:
+    a = db.get_alert(alert_id)
+    if not a or (a.user_id != user["id"] and not user["is_admin"]):
+        raise HTTPException(404)
+    return a
+
+
+def own_deal(user, deal_id: int):
+    found = db.get_deal(deal_id)
+    if not found:
+        raise HTTPException(404)
+    own_alert(user, found[0])
+    return found
+
+
+def _opt_int(v):
+    v = str(v or "").replace(",", "").strip()
+    return int(float(v)) if v else None
+
+
+def _opt_float(v):
+    v = str(v or "").replace(",", "").replace("$", "").strip()
+    return float(v) if v else None
+
+
+# ---- app shell: PWA bits ----------------------------------------------------
+
+@app.get("/manifest.webmanifest")
+def manifest():
+    return FileResponse(HERE / "static" / "manifest.webmanifest", media_type="application/manifest+json")
+
+
+@app.get("/sw.js")
+def service_worker():
+    return FileResponse(HERE / "static" / "sw.js", media_type="application/javascript",
+                        headers={"Service-Worker-Allowed": "/"})
+
+
+@app.get("/healthz", response_class=PlainTextResponse)
+def healthz():
+    return "ok"
+
+
+# ---- sign in ----------------------------------------------------------------
+
+@app.get("/login", response_class=HTMLResponse)
+def login_page(request: Request):
+    if auth.current_user(request):
+        return RedirectResponse("/", status_code=303)
+    return page(request, "login.html", {"google": auth.google_enabled()})
+
+
+@app.post("/login", response_class=HTMLResponse)
+def login_send(request: Request, email: str = Form(...)):
+    email = email.strip().lower()
+    dev_link = auth.send_login_link(email)
+    # Same message whether or not they're invited, so the page doesn't reveal who is.
+    return page(request, "login.html", {"google": auth.google_enabled(), "sent_to": email, "dev_link": dev_link})
+
+
+@app.get("/login/verify")
+def login_verify(request: Request, token: str = ""):
+    email = auth.verify_login_token(token)
+    if not email:
+        return page(request, "login.html", {"google": auth.google_enabled(),
+                                            "error": "That sign-in link has expired or was already used. Request a new one."}, 400)
+    uid = auth.sign_in(email)
+    r = RedirectResponse("/", status_code=303)
+    r.set_cookie(auth.COOKIE, auth.make_session(uid), **auth.cookie_kwargs())
+    return r
+
+
+@app.get("/auth/google")
+def google_start():
+    if not auth.google_enabled():
+        raise HTTPException(404)
+    state = secrets.token_urlsafe(16)
+    r = RedirectResponse(auth.google_auth_url(state), status_code=303)
+    r.set_cookie("ft_oauth_state", state, max_age=600, httponly=True, samesite="lax",
+                 secure=config.BASE_URL.startswith("https"))
+    return r
+
+
+@app.get("/auth/google/callback")
+def google_callback(request: Request, code: str = "", state: str = ""):
+    if not state or state != request.cookies.get("ft_oauth_state"):
+        return page(request, "login.html", {"google": True, "error": "Sign-in timed out. Please try again."}, 400)
+    try:
+        info = auth.google_exchange(code)
+    except Exception:
+        return page(request, "login.html", {"google": True, "error": "Google sign-in didn't work. Please try again."}, 400)
+    if not auth.may_sign_in(info["email"]):
+        return page(request, "login.html", {"google": True, "error":
+                    f"{info['email']} hasn't been invited yet. Ask the person who shared this app to add you."}, 403)
+    uid = auth.sign_in(info["email"], info["name"])
+    r = RedirectResponse("/", status_code=303)
+    r.set_cookie(auth.COOKIE, auth.make_session(uid), **auth.cookie_kwargs())
+    r.delete_cookie("ft_oauth_state")
+    return r
+
+
+@app.post("/logout")
+def logout():
+    r = RedirectResponse("/login", status_code=303)
+    r.delete_cookie(auth.COOKIE)
+    return r
+
+
+# ---- people (admin) ---------------------------------------------------------
+
+@app.get("/people", response_class=HTMLResponse)
+def people(request: Request):
+    user = me(request)
+    if not user["is_admin"]:
+        raise HTTPException(404)
+    return page(request, "people.html", {"users": db.list_users(), "invites": db.list_invites()})
+
+
+@app.post("/people/invite")
+def invite(request: Request, emails: str = Form(...)):
+    user = me(request)
+    if not user["is_admin"]:
+        raise HTTPException(404)
+    for e in emails.replace(";", ",").replace("\n", ",").split(","):
+        if "@" in e:
+            db.add_invite(e, user["id"])
+    return RedirectResponse("/people", status_code=303)
+
+
+@app.post("/people/uninvite")
+def uninvite(request: Request, email: str = Form(...)):
+    user = me(request)
+    if not user["is_admin"]:
+        raise HTTPException(404)
+    if not auth.is_admin_email(email):
+        db.remove_invite(email)
+    return RedirectResponse("/people", status_code=303)
+
+
+# ---- alerts -----------------------------------------------------------------
 
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request):
-    return templates.TemplateResponse(request, "index.html", {
-        "alerts": db.list_alerts(),
+    user = me(request)
+    return page(request, "index.html", {
+        "alerts": db.list_alerts(user["id"]),
         "sample_mode": not config.SEATS_AERO_API_KEY or not config.SERPAPI_API_KEY,
     })
 
 
+def _codes_label(codes: str) -> str:
+    return ", ".join(codes.split(",")) if "," in codes else airports.label(codes)
+
+
+def _form_ctx(a: Alert | None, error: str = "", raw: dict | None = None) -> dict:
+    """Values for the guided form: defaults, then the alert being edited, then what was just typed."""
+    v = {"kind": "award", "cabin": "business", "travelers": 1, "max_stops": "1", "min_premium_pct": 75,
+         "max_points": "", "max_fees": 200, "cash_budget": "", "want_hotels": "", "hotel_max_nightly": 250,
+         "hotel_min_rating": 4.0, "notify_email": "true", "start_date": "", "end_date": ""}
+    if a:
+        v.update({k: val for k, val in a.as_dict().items() if val is not None})
+        v["origin"], v["destination"] = _codes_label(a.origin), _codes_label(a.destination)
+        v["max_stops"] = "any" if a.max_stops is None else str(a.max_stops)
+        v["want_hotels"] = "true" if a.hotel_max_nightly else ""
+        v["notify_email"] = "true" if a.notify_email else ""
+        v["notify_push"] = "true" if a.notify_push else ""
+        v["notify_sms"] = "true" if a.notify_sms else ""
+        if a.kind == "cash":
+            v["cash_budget"], v["max_fees"] = a.max_fees or "", 200
+    if raw:
+        v.update(raw)
+    return {"a": a, "v": v, "cabins": CABINS, "airport_options": airports.options(), "error": error,
+            "default_points": DEFAULT_POINTS, "today": date.today().isoformat()}
+
+
 @app.get("/alerts/new", response_class=HTMLResponse)
 def new_alert(request: Request):
-    return templates.TemplateResponse(request, "form.html", {"a": None, "cabins": CABINS})
+    me(request)
+    return page(request, "form.html", _form_ctx(None))
 
 
 @app.get("/alerts/{alert_id}/edit", response_class=HTMLResponse)
 def edit_alert(request: Request, alert_id: int):
-    a = db.get_alert(alert_id) or _404()
-    return templates.TemplateResponse(request, "form.html", {"a": a, "cabins": CABINS})
+    a = own_alert(me(request), alert_id)
+    return page(request, "form.html", _form_ctx(a))
 
 
-@app.post("/alerts")
-def save_alert(
-    id: str = Form(""), kind: str = Form("award"), origin: str = Form(...), destination: str = Form(...),
-    start_date: str = Form(...), end_date: str = Form(...), cabin: str = Form("business"),
-    travelers: int = Form(1), max_stops: str = Form("1"), min_premium_pct: int = Form(75),
-    max_fees: str = Form(""), max_points: str = Form(""), airlines: str = Form(""), programs: str = Form(""),
-    hotel_max_nightly: str = Form(""), hotel_min_rating: str = Form("4.0"),
-    hotel_check_in: str = Form(""), hotel_check_out: str = Form(""), hotel_city: str = Form(""), name: str = Form(""),
-    notify_email: bool = Form(False), notify_sms: bool = Form(False), notify_push: bool = Form(False),
-):
-    a = Alert(origin=origin.upper().strip(), destination=destination.upper().strip(), start_date=start_date,
-              end_date=end_date, kind=kind, cabin=cabin, travelers=travelers, max_stops=_opt_int(max_stops),
-              min_premium_pct=min_premium_pct, max_fees=_opt_float(max_fees), max_points=_opt_int(max_points),
-              airlines=airlines.upper(), programs=programs.lower(), hotel_max_nightly=_opt_float(hotel_max_nightly),
-              hotel_min_rating=_opt_float(hotel_min_rating), hotel_check_in=hotel_check_in,
-              hotel_check_out=hotel_check_out, hotel_city=hotel_city.strip(), name=name.strip(), notify_email=notify_email, notify_sms=notify_sms,
-              notify_push=notify_push, id=_opt_int(id))
-    aid = db.save_alert(a)
-    a.id = aid
+@app.post("/alerts", response_class=HTMLResponse)
+async def save_alert(request: Request):
+    user = me(request)
+    f = dict(await request.form())
+    existing = own_alert(user, int(f["id"])) if f.get("id") else None
+
+    origin, destination = airports.parse(f.get("origin", "")), airports.parse(f.get("destination", ""))
+    kind = "cash" if f.get("kind") == "cash" else "award"
+    cabin = f.get("cabin") if f.get("cabin") in CABINS else ("business" if kind == "award" else "economy")
+    errors = []
+    if not origin:
+        errors.append("We couldn't find the airport you're leaving from. Try a city name or a 3-letter code like SFO.")
+    if not destination:
+        errors.append("We couldn't find where you're going. Try a city name or a 3-letter code like DAD.")
+    start, end = f.get("start_date", ""), f.get("end_date", "") or f.get("start_date", "")
+    if not start:
+        errors.append("Pick the earliest day you could leave.")
+    elif end < start:
+        errors.append("The latest day to leave must be on or after the earliest day.")
+    budget = _opt_float(f.get("cash_budget"))
+    if kind == "cash" and not budget:
+        errors.append("Tell us the most you'd pay, so we only alert you about good fares.")
+    want_hotels = f.get("want_hotels") == "true"
+    if errors:
+        return page(request, "form.html", _form_ctx(existing, " ".join(errors), f), 400)
+
+    max_stops = f.get("max_stops", "1")
+    a = Alert(
+        id=existing.id if existing else None, user_id=existing.user_id if existing else user["id"],
+        name=f.get("name", "").strip(), kind=kind, cabin=cabin,
+        origin=origin, destination=destination, start_date=start, end_date=end,
+        travelers=max(1, min(9, _opt_int(f.get("travelers")) or 1)),
+        max_stops=None if max_stops == "any" else _opt_int(max_stops),
+        min_premium_pct=_opt_int(f.get("min_premium_pct")) if f.get("min_premium_pct") else (75 if kind == "award" else 0),
+        max_points=(_opt_int(f.get("max_points")) or DEFAULT_POINTS[cabin]) if kind == "award" else None,
+        max_fees=(_opt_float(f.get("max_fees")) if f.get("max_fees") else 200.0) if kind == "award" else budget,
+        airlines=f.get("airlines", "").upper().replace(" ", ""), programs=f.get("programs", "").lower().replace(" ", ""),
+        hotel_max_nightly=_opt_float(f.get("hotel_max_nightly")) or 250.0 if want_hotels else None,
+        hotel_min_rating=_opt_float(f.get("hotel_min_rating")) or 4.0,
+        hotel_check_in=f.get("hotel_check_in", "") if want_hotels else "",
+        hotel_check_out=f.get("hotel_check_out", "") if want_hotels else "",
+        hotel_city=f.get("hotel_city", "").strip(),
+        notify_email=f.get("notify_email", "true") == "true",
+        notify_push=f.get("notify_push") == "true", notify_sms=f.get("notify_sms") == "true",
+    )
+    a.id = db.save_alert(a)
     runner.check(a)
-    return RedirectResponse(f"/alerts/{aid}", status_code=303)
+    return RedirectResponse(f"/alerts/{a.id}", status_code=303)
 
 
 @app.post("/alerts/{alert_id}/delete")
-def delete_alert(alert_id: int):
+def delete_alert(request: Request, alert_id: int):
+    own_alert(me(request), alert_id)
     db.delete_alert(alert_id)
     return RedirectResponse("/", status_code=303)
 
 
 @app.post("/alerts/{alert_id}/check")
-def search_again(alert_id: int):
-    a = db.get_alert(alert_id) or _404()
+def search_again(request: Request, alert_id: int):
+    a = own_alert(me(request), alert_id)
     runner.check(a)
     return RedirectResponse(f"/alerts/{alert_id}", status_code=303)
 
 
 @app.get("/alerts/{alert_id}", response_class=HTMLResponse)
 def alert_results(request: Request, alert_id: int):
-    a = db.get_alert(alert_id) or _404()
+    a = own_alert(me(request), alert_id)
     rows = db.deals_for(alert_id)
     flights = sorted([r for r in rows if r[1].kind != "hotel"],
                      key=lambda r: (r[1].price_points or 0, r[1].price_cash or 0))
     hotels = sorted([r for r in rows if r[1].kind == "hotel"], key=lambda r: r[1].price_cash or 0)
-    return templates.TemplateResponse(request, "results.html", {"a": a, "flights": flights, "hotels": hotels})
+    return page(request, "results.html", {"a": a, "flights": flights, "hotels": hotels})
 
 
 @app.get("/deals/{deal_id}", response_class=HTMLResponse)
 def deal_page(request: Request, deal_id: int):
-    found = db.get_deal(deal_id) or _404()
-    alert_id, d = found
-    return templates.TemplateResponse(request, "deal.html", {"d": d, "deal_id": deal_id, "alert_id": alert_id})
+    alert_id, d = own_deal(me(request), deal_id)
+    return page(request, "deal.html", {"d": d, "deal_id": deal_id, "alert_id": alert_id})
 
 
 @app.post("/deals/{deal_id}/approve", response_class=HTMLResponse)
 def approve(request: Request, deal_id: int, confirm: bool = Form(False)):
     """Approval only records your decision and opens the booking page.
     It never submits a purchase or spends points."""
-    found = db.get_deal(deal_id) or _404()
-    alert_id, d = found
+    user = me(request)
+    alert_id, d = own_deal(user, deal_id)
     if not confirm:
         return RedirectResponse(f"/deals/{deal_id}?need_confirm=1", status_code=303)
-    db.record_approval(deal_id, "approved", describe(d))
-    return templates.TemplateResponse(request, "handoff.html", {"d": d, "deal_id": deal_id, "alert_id": alert_id})
+    db.record_approval(deal_id, "approved", describe(d), user["id"])
+    return page(request, "handoff.html", {"d": d, "deal_id": deal_id, "alert_id": alert_id})
 
 
 @app.post("/deals/{deal_id}/skip")
-def skip(deal_id: int):
-    found = db.get_deal(deal_id) or _404()
-    db.record_approval(deal_id, "skipped")
-    return RedirectResponse(f"/alerts/{found[0]}", status_code=303)
+def skip(request: Request, deal_id: int):
+    user = me(request)
+    alert_id, _ = own_deal(user, deal_id)
+    db.record_approval(deal_id, "skipped", user_id=user["id"])
+    return RedirectResponse(f"/alerts/{alert_id}", status_code=303)
 
 
 @app.get("/approvals", response_class=HTMLResponse)
 def approvals(request: Request):
-    return templates.TemplateResponse(request, "approvals.html", {"rows": db.approvals()})
-
-
-def _404():
-    raise HTTPException(404)
+    user = me(request)
+    return page(request, "approvals.html", {"rows": db.approvals(user["id"])})

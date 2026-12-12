@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% block body %}<h2>People</h2>
+<div class="card"><div class="body">
+<h3 style="margin-top:0">Invite someone</h3>
+<p class="muted">Add their email (or several, separated by commas). They can then sign in with Google or an emailed link. Send them the app's address yourself: {{ config.BASE_URL }}</p>
+<form method="post" action="/people/invite" class="row"><input name="emails" placeholder="mom@example.com, friend@example.com" style="flex:1"><button class="btn solid">Invite</button></form>
+</div></div>
+<div class="card"><div class="body"><h3 style="margin-top:0">Invited</h3>
+<table><tr><th>Email</th><th>Invited</th><th></th></tr>{% for i in invites %}<tr><td>{{ i.email }}</td><td class="muted">{{ i.created_at[:10] }}</td>
+<td>{% if i.email not in config.ADMIN_EMAILS %}<form method="post" action="/people/uninvite"><input type="hidden" name="email" value="{{ i.email }}"><button class="btn grey">Remove</button></form>{% else %}<span class="muted">owner</span>{% endif %}</td></tr>{% endfor %}</table>
+</div></div>
+<div class="card"><div class="body"><h3 style="margin-top:0">Signed up</h3>
+<table><tr><th>Person</th><th>Alerts</th><th>Last sign-in</th></tr>{% for u in users %}<tr><td>{{ u.name or '' }} <span class="muted">{{ u.email }}</span></td><td>{{ u.alert_count }}</td><td class="muted">{{ (u.last_login or '')[:16] }}</td></tr>{% endfor %}</table>
+</div></div>{% endblock %}

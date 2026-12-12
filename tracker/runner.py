@@ -30,7 +30,9 @@ def check(alert: Alert) -> dict:
     channels = []
     if new:
         try:
-            channels = notify.send(alert, new)
+            owner = db.get_user(alert.user_id) if alert.user_id else None
+            channels = notify.send(alert, new, to_email=owner["email"] if owner else "",
+                                   is_admin=bool(owner["is_admin"]) if owner else True)
             db.mark_notified([i for i, _ in new])
         except Exception as e:
             errors.append(f"notify: {e}")

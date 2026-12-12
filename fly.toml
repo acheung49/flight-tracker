@@ -1,0 +1,24 @@
+# Alternative to Render.  fly launch --no-deploy ; fly volumes create data --size 1 ; fly secrets set ... ; fly deploy
+app = "flight-tracker"
+primary_region = "sjc"
+
+[build]
+
+[env]
+  TRACKER_DB = "/data/tracker.db"
+  CHECK_INTERVAL_MINUTES = "60"
+  PORT = "8000"
+
+[[mounts]]
+  source = "data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  auto_stop_machines = "off"   # keep running so alerts are checked on schedule
+  min_machines_running = 1
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

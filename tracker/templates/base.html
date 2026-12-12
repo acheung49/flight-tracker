@@ -1,5 +1,11 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#e8405f">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Flights">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>{% block title %}Flight Tracker{% endblock %}</title>
 <style>
 :root{--accent:#e8405f;--teal:#1f6f78;--ink:#1d1d1f;--muted:#6e6e73;--line:#e6e6ea;--bg:#f6f6f8}
@@ -24,6 +30,26 @@ form.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}form.grid .full{gr
 label{font-size:13px;color:var(--muted)}input,select{width:100%;padding:9px;border:1px solid var(--line);border-radius:10px;font-size:15px;margin-top:3px}
 input[type=checkbox]{width:auto}.note{background:#fff7e0;border:1px solid #f2d37a;border-radius:12px;padding:10px 14px;font-size:14px}
 .muted{color:var(--muted);font-size:13px}.price{font-weight:700}
+button.link{background:none;border:0;color:var(--muted);font-size:16px;cursor:pointer;margin-left:14px;padding:0}
+.error{background:#fde8ec;border:1px solid #f3a3b3;border-radius:12px;padding:10px 14px}
+.step{margin:22px 0}.step h3{margin:0 0 8px;font-size:19px}.step .n{display:inline-block;width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;text-align:center;font-size:15px;line-height:26px;margin-right:8px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.tile{border:2px solid var(--line);border-radius:14px;padding:12px;cursor:pointer;display:block;color:var(--ink);font-size:16px}
+.tile small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
+.tile input{display:none}.tile:has(input:checked){border-color:var(--accent);background:#fff3f5}
+details.more{border-top:1px solid var(--line);margin-top:18px;padding-top:12px}details.more summary{cursor:pointer;font-weight:600;color:var(--teal)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:560px){.two,form.grid{grid-template-columns:1fr}.chips{grid-template-columns:1fr 1fr}}
+.hidden{display:none}
+@media(max-width:560px){
+ header nav{position:fixed;left:0;right:0;bottom:0;z-index:9;background:rgba(255,255,255,.96);border-top:1px solid var(--line);
+   justify-content:space-around;padding:8px 6px calc(8px + env(safe-area-inset-bottom));gap:0;flex-wrap:nowrap}
+ header nav a,header nav button.link{margin:0;font-size:14px}header nav .btn.solid{padding:6px 10px}
+ main{padding-bottom:90px}}
 </style></head><body>
-<header><a class="brand" href="/">Alerts</a><nav><a href="/approvals">Approvals</a><a class="btn solid" href="/alerts/new">+ New alert</a></nav></header>
-<main>{% block body %}{% endblock %}</main></body></html>
+<header><a class="brand" href="/">{% block brand %}Alerts{% endblock %}</a>
+{% if user %}<nav class="row"><a href="/approvals">Approvals</a>{% if user.is_admin %}<a href="/people">People</a>{% endif %}
+<form method="post" action="/logout" style="display:inline"><button class="link">Sign out</button></form>
+<a class="btn solid" href="/alerts/new">+ New alert</a></nav>{% endif %}</header>
+<main>{% block body %}{% endblock %}</main>
+<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js");</script>
+</body></html>

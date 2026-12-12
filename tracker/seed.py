@@ -26,15 +26,24 @@ TRIP = [
 ]
 
 
-def main():
-    existing = {a.name for a, _ in db.list_alerts()}
+def main(email: str | None = None):
+    """Adds the trip to `email`'s account (default: the first ADMIN_EMAILS address)."""
+    from . import config
+    email = email or (config.ADMIN_EMAILS[0] if config.ADMIN_EMAILS else "")
+    if not email:
+        raise SystemExit("Set ADMIN_EMAILS in .env (or pass an email) so the alerts have an owner.")
+    db.add_invite(email, None)
+    uid = db.upsert_user(email, is_admin=email.lower() in config.ADMIN_EMAILS)
+    existing = {a.name for a, _ in db.list_alerts(uid)}
     for a in TRIP:
         if a.name in existing:
             print("skip  ", a.name)
             continue
+        a.user_id = uid
         a.id = db.save_alert(a)
         print("added ", a.name)
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    main(sys.argv[1] if len(sys.argv) > 1 else None)

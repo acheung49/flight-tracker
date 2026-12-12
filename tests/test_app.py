@@ -1,40 +1,111 @@
-import os, tempfile
+import os, tempfile, re
 os.environ["TRACKER_DB"] = tempfile.mktemp(suffix=".db")
 os.environ["CHECK_INTERVAL_MINUTES"] = "0"
-os.environ["SEATS_AERO_API_KEY"] = ""
-os.environ["SERPAPI_API_KEY"] = ""
 from fastapi.testclient import TestClient
 from tracker import config
 config.SEATS_AERO_API_KEY = config.SERPAPI_API_KEY = ""
+config.SMTP_USER = config.SMTP_PASSWORD = ""
+config.ADMIN_EMAILS = ["owner@example.com"]
+config.DB_PATH = os.environ["TRACKER_DB"]
+from tracker import auth, db
 from tracker.app import app
 
+ALERT = {"origin": "San Francisco Bay Area (SFO, OAK, SJC)", "destination": "Da Nang", "start_date": "2027-06-17",
+         "end_date": "2027-06-19", "kind": "award", "cabin": "business", "travelers": "1", "max_stops": "1",
+         "min_premium_pct": "75", "max_fees": "200", "max_points": "160,000", "want_hotels": "true",
+         "hotel_max_nightly": "300", "hotel_check_in": "2027-06-18", "hotel_check_out": "2027-06-22", "notify_email": "true"}
 
-def test_end_to_end_sample_mode():
+
+def client_for(email):
+    """Sign in through the real emailed-link flow (link is shown on screen when SMTP is off)."""
     c = TestClient(app)
-    r = c.post("/alerts", data={"origin": "PVG", "destination": "SFO", "start_date": "2027-06-17",
-                                "end_date": "2027-06-19", "max_stops": "1", "min_premium_pct": "75",
-                                "max_fees": "200", "max_points": "160000", "hotel_max_nightly": "300"},
-               follow_redirects=True)
-    assert r.status_code == 200 and "Flights (" in r.text and "Hotels in SFO" in r.text
-    assert "flyingblue" not in r.text.split("Hotels at")[0]  # 145k pts but $310 fees: filtered out
-    home = c.get("/")
-    assert "Premium (75%)" in home.text
-    deal_link = r.text.split('href="/deals/')[1].split('"')[0]
-    assert "Approve" in c.get(f"/deals/{deal_link}").text
-    # approval without the confirm box does not proceed
-    assert "need_confirm" in c.post(f"/deals/{deal_link}/approve", follow_redirects=False).headers["location"]
-    ok = c.post(f"/deals/{deal_link}/approve", data={"confirm": "true"})
-    assert "Approval saved" in ok.text
+    r = c.post("/login", data={"email": email})
+    m = re.search(r'href="[^"]*(/login/verify\?token=[^"]+)"', r.text)
+    assert m, "no sign-in link: " + email
+    assert c.get(m.group(1), follow_redirects=False).status_code == 303
+    return c
+
+
+def test_login_required_and_invite_only():
+    c = TestClient(app)
+    assert c.get("/", follow_redirects=False).headers["location"] == "/login"
+    r = c.post("/login", data={"email": "stranger@example.com"})
+    assert "login/verify" not in r.text and "has been invited" in r.text  # same message, no link
+    owner = client_for("owner@example.com")
+    assert "Create your first alert" in owner.get("/").text
+
+
+def test_magic_link_single_use():
+    c = TestClient(app)
+    db.add_invite("once@example.com", None)
+    link = re.search(r'(/login/verify\?token=[^"]+)"', c.post("/login", data={"email": "once@example.com"}).text).group(1)
+    assert c.get(link, follow_redirects=False).status_code == 303
+    assert TestClient(app).get(link).status_code == 400
+
+
+def test_session_cookie_tamper():
+    tok = auth.make_session(1)
+    assert auth.read_session(tok) == 1
+    assert auth.read_session(tok.replace("1.", "2.", 1)) is None
+
+
+def test_guided_alert_end_to_end():
+    c = client_for("owner@example.com")
+    r = c.post("/alerts", data=ALERT, follow_redirects=True)
+    assert r.status_code == 200 and "Flights (" in r.text and "Hotels in DAD" in r.text
+    a = [a for a, _ in db.list_alerts() if a.destination == "DAD"][0]
+    assert a.origin == "SFO,OAK,SJC" and a.max_points == 160000 and a.hotel_check_in == "2027-06-18"
+    home = c.get("/").text
+    assert "Premium (75%)" in home and "Da Nang (DAD)" in home
+    deal = r.text.split('href="/deals/')[1].split('"')[0]
+    assert "need_confirm" in c.post(f"/deals/{deal}/approve", follow_redirects=False).headers["location"]
+    assert "Approval saved" in c.post(f"/deals/{deal}/approve", data={"confirm": "true"}).text
     assert "approved" in c.get("/approvals").text
 
 
+def test_guided_form_errors_and_cash_defaults():
+    c = client_for("owner@example.com")
+    bad = c.post("/alerts", data={**ALERT, "origin": "Atlantis"})
+    assert bad.status_code == 400 and "find the airport" in bad.text
+    nobudget = c.post("/alerts", data={**ALERT, "kind": "cash", "cabin": "economy"})
+    assert nobudget.status_code == 400 and "only alert you about good fares" in nobudget.text
+    ok = c.post("/alerts", data={"origin": "Shanghai", "destination": "DAD", "start_date": "2027-06-09",
+                                 "kind": "cash", "cabin": "economy", "cash_budget": "350"}, follow_redirects=False)
+    a = db.get_alert(int(ok.headers["location"].rsplit("/", 1)[1]))
+    assert (a.origin, a.end_date, a.max_fees, a.max_points, a.hotel_max_nightly) == ("PVG,SHA", "2027-06-09", 350.0, None, None)
+
+
+def test_people_cannot_see_each_other():
+    owner = client_for("owner@example.com")
+    owner.post("/people/invite", data={"emails": "mom@example.com, friend@example.com"})
+    assert "mom@example.com" in owner.get("/people").text
+    mom = client_for("mom@example.com")
+    assert mom.get("/people").status_code == 404
+    r = mom.post("/alerts", data=ALERT, follow_redirects=False)
+    mom_alert = r.headers["location"]
+    friend = client_for("friend@example.com")
+    assert friend.get(mom_alert).status_code == 404
+    assert friend.post(mom_alert + "/delete").status_code == 404
+    assert "Create your first alert" in friend.get("/").text
+    owner.post("/people/uninvite", data={"email": "friend@example.com"})
+    assert "login/verify" not in TestClient(app).post("/login", data={"email": "friend@example.com"}).text
+
+
+def test_pwa_files():
+    c = TestClient(app)
+    assert c.get("/manifest.webmanifest").json()["display"] == "standalone"
+    assert "serviceWorker" not in c.get("/sw.js").text and c.get("/sw.js").status_code == 200
+    assert c.get("/static/icon-512.png").status_code == 200
+
+
 def test_seed_trip_and_hotel_dates():
-    from tracker import seed, db, runner
+    from tracker import seed, runner
     seed.main(); seed.main()  # idempotent
-    trip = [a for a, _ in db.list_alerts() if a.name.startswith("Wedding trip")]
+    owner = db.user_by_email("owner@example.com")
+    trip = [a for a, _ in db.list_alerts(owner["id"]) if a.name.startswith("Wedding trip")]
     assert len(trip) == 4
     shanghai = next(a for a in trip if "Shanghai (" in a.name)
     results = [runner.check(a) for a in trip]
     assert all(not r["errors"] for r in results), results
-    page = TestClient(app).get(f"/alerts/{shanghai.id}").text
+    page = client_for("owner@example.com").get(f"/alerts/{shanghai.id}").text
     assert "Hotels in Shanghai" in page and "2027-06-04 to 2027-06-10" in page

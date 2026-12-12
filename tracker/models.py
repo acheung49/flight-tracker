@@ -32,6 +32,7 @@ class Alert:
     notify_push: bool = True
     active: bool = True
     id: Optional[int] = None
+    user_id: Optional[int] = None
 
     def as_dict(self):
         return asdict(self)

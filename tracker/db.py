@@ -13,6 +13,10 @@ CREATE TABLE IF NOT EXISTS deals (
   notified INTEGER DEFAULT 0, UNIQUE(alert_id, key));
 CREATE TABLE IF NOT EXISTS approvals (
   id INTEGER PRIMARY KEY, deal_id INTEGER, status TEXT, created_at TEXT, note TEXT);
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT, is_admin INTEGER DEFAULT 0, created_at TEXT, last_login TEXT);
+CREATE TABLE IF NOT EXISTS invites (email TEXT PRIMARY KEY, invited_by INTEGER, created_at TEXT);
+CREATE TABLE IF NOT EXISTS login_tokens (token_hash TEXT PRIMARY KEY, email TEXT, expires_at TEXT, used INTEGER DEFAULT 0);
 """
 
 
@@ -20,10 +24,22 @@ def now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")  # UTC, sortable, matches SQLite datetime()
 
 
+_ready = set()
+
+
 def conn() -> sqlite3.Connection:
-    c = sqlite3.connect(config.DB_PATH)
+    c = sqlite3.connect(config.DB_PATH, timeout=30)
     c.row_factory = sqlite3.Row
-    c.executescript(SCHEMA)
+    if config.DB_PATH not in _ready:
+        c.executescript(SCHEMA)
+        cols = {r["name"] for r in c.execute("PRAGMA table_info(alerts)")}
+        if "user_id" not in cols:  # upgrade a database from the single-user version
+            c.execute("ALTER TABLE alerts ADD COLUMN user_id INTEGER")
+        cols = {r["name"] for r in c.execute("PRAGMA table_info(approvals)")}
+        if "user_id" not in cols:
+            c.execute("ALTER TABLE approvals ADD COLUMN user_id INTEGER")
+        c.commit()
+        _ready.add(config.DB_PATH)
     return c
 
 
@@ -32,6 +48,7 @@ def _alert(row) -> Alert:
     names = {f.name for f in fields(Alert)}
     a = Alert(**{k: v for k, v in data.items() if k in names})
     a.id = row["id"]
+    a.user_id = row["user_id"]
     return a
 
 
@@ -43,11 +60,12 @@ def _deal(data: str) -> Deal:
 
 def save_alert(a: Alert) -> int:
     with conn() as c:
-        data = json.dumps({k: v for k, v in a.as_dict().items() if k != "id"})
+        data = json.dumps({k: v for k, v in a.as_dict().items() if k not in ("id", "user_id")})
         if a.id:
             c.execute("UPDATE alerts SET data=? WHERE id=?", (data, a.id))
             return a.id
-        return c.execute("INSERT INTO alerts(data, created_at) VALUES(?,?)", (data, now())).lastrowid
+        return c.execute("INSERT INTO alerts(data, created_at, user_id) VALUES(?,?,?)",
+                         (data, now(), a.user_id)).lastrowid
 
 
 def get_alert(alert_id: int) -> Alert | None:
@@ -56,9 +74,14 @@ def get_alert(alert_id: int) -> Alert | None:
         return _alert(row) if row else None
 
 
-def list_alerts() -> list[tuple[Alert, str | None]]:
+def list_alerts(user_id: int | None = None) -> list[tuple[Alert, str | None]]:
+    """All alerts (for the background checker) or one person's alerts."""
     with conn() as c:
-        return [(_alert(r), r["last_checked"]) for r in c.execute("SELECT * FROM alerts ORDER BY id DESC")]
+        if user_id is None:
+            rows = c.execute("SELECT * FROM alerts ORDER BY id DESC")
+        else:
+            rows = c.execute("SELECT * FROM alerts WHERE user_id=? ORDER BY id DESC", (user_id,))
+        return [(_alert(r), r["last_checked"]) for r in rows]
 
 
 def delete_alert(alert_id: int):
@@ -108,11 +131,85 @@ def get_deal(deal_id: int) -> tuple[int, Deal] | None:
         return (r["alert_id"], _deal(r["data"])) if r else None
 
 
-def record_approval(deal_id: int, status: str, note: str = ""):
+def record_approval(deal_id: int, status: str, note: str = "", user_id: int | None = None):
     with conn() as c:
-        c.execute("INSERT INTO approvals(deal_id, status, created_at, note) VALUES(?,?,?,?)", (deal_id, status, now(), note))
+        c.execute("INSERT INTO approvals(deal_id, status, created_at, note, user_id) VALUES(?,?,?,?,?)",
+                  (deal_id, status, now(), note, user_id))
 
 
-def approvals() -> list[sqlite3.Row]:
+def approvals(user_id: int) -> list[sqlite3.Row]:
     with conn() as c:
-        return c.execute("SELECT * FROM approvals ORDER BY id DESC LIMIT 50").fetchall()
+        return c.execute("SELECT * FROM approvals WHERE user_id=? ORDER BY id DESC LIMIT 50", (user_id,)).fetchall()
+
+
+# ---- people -------------------------------------------------------------
+
+def get_user(user_id: int):
+    with conn() as c:
+        return c.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
+
+
+def user_by_email(email: str):
+    with conn() as c:
+        return c.execute("SELECT * FROM users WHERE email=?", (email.lower().strip(),)).fetchone()
+
+
+def upsert_user(email: str, name: str = "", is_admin: bool = False) -> int:
+    email = email.lower().strip()
+    with conn() as c:
+        row = c.execute("SELECT id FROM users WHERE email=?", (email,)).fetchone()
+        if row:
+            c.execute("UPDATE users SET last_login=?, name=COALESCE(NULLIF(?, ''), name), is_admin=MAX(is_admin, ?) WHERE id=?",
+                      (now(), name, int(is_admin), row["id"]))
+            return row["id"]
+        return c.execute("INSERT INTO users(email, name, is_admin, created_at, last_login) VALUES(?,?,?,?,?)",
+                         (email, name, int(is_admin), now(), now())).lastrowid
+
+
+def list_users():
+    with conn() as c:
+        return c.execute("SELECT u.*, (SELECT COUNT(*) FROM alerts a WHERE a.user_id=u.id) AS alert_count "
+                         "FROM users u ORDER BY u.id").fetchall()
+
+
+def add_invite(email: str, invited_by: int | None):
+    with conn() as c:
+        c.execute("INSERT OR IGNORE INTO invites(email, invited_by, created_at) VALUES(?,?,?)",
+                  (email.lower().strip(), invited_by, now()))
+
+
+def remove_invite(email: str):
+    with conn() as c:
+        c.execute("DELETE FROM invites WHERE email=?", (email.lower().strip(),))
+
+
+def list_invites():
+    with conn() as c:
+        return c.execute("SELECT * FROM invites ORDER BY created_at DESC").fetchall()
+
+
+def is_invited(email: str) -> bool:
+    with conn() as c:
+        return c.execute("SELECT 1 FROM invites WHERE email=?", (email.lower().strip(),)).fetchone() is not None
+
+
+def save_login_token(token_hash: str, email: str, expires_at: str):
+    with conn() as c:
+        c.execute("DELETE FROM login_tokens WHERE expires_at < ?", (now(),))
+        c.execute("INSERT INTO login_tokens(token_hash, email, expires_at) VALUES(?,?,?)", (token_hash, email, expires_at))
+
+
+def recent_login_token(email: str, since: str) -> bool:
+    with conn() as c:
+        return c.execute("SELECT 1 FROM login_tokens WHERE email=? AND used=0 AND expires_at > ?", (email, since)).fetchone() is not None
+
+
+def use_login_token(token_hash: str) -> str | None:
+    """Return the email for a valid, unused, unexpired token and burn it."""
+    with conn() as c:
+        row = c.execute("SELECT * FROM login_tokens WHERE token_hash=? AND used=0 AND expires_at > ?",
+                        (token_hash, now())).fetchone()
+        if not row:
+            return None
+        c.execute("UPDATE login_tokens SET used=1 WHERE token_hash=?", (token_hash,))
+        return row["email"]
