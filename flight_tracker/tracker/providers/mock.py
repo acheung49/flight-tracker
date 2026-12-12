@@ -55,8 +55,12 @@ def mock_cash_deals(alert: Alert) -> list[Deal]:
         r = _rng("cash", o, d, day)
         for airline, stops in [("UA", 0), ("CX", 1), ("DL", 1)]:
             price = r.randint(380, 1100)
+            hub = {"CX": "HKG", "DL": "ICN"}.get(airline, "")
+            segs = ([Segment(f"{airline}{r.randint(10, 999)}", o, d, f"{day} 11:20", f"{day} 20:45", cabin=alert.cabin)] if stops == 0 else
+                    [Segment(f"{airline}{r.randint(10, 999)}", o, hub, f"{day} 08:10", f"{day} 11:55", cabin=alert.cabin),
+                     Segment(f"{airline}{r.randint(10, 999)}", hub, d, f"{day} 14:30", f"{day} 23:05", cabin=alert.cabin)])
             deals.append(Deal(kind="cash", key=f"mock-cash:{airline}:{o}{d}:{day}", title=f"{o} → {d} · {airline} · Economy",
-                              date=day, price_cash=float(price), cabin=alert.cabin, stops=stops, carriers=[airline],
+                              segments=segs, date=day, price_cash=float(price), cabin=alert.cabin, stops=stops, carriers=[airline],
                               premium_pct=100.0, booking_url=google_flights_link(o, d, day, alert.cabin),
                               extra={"sample": True}))
     return deals

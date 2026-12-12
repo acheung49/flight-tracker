@@ -1,16 +1,17 @@
-{% extends "base.html" %}{% block body %}<h2>People</h2>
+{% extends "base.html" %}{% block body %}<h1>People</h1>
+<p class="muted">Only people you invite can sign in. Send them this address yourself: <b>{{ config.BASE_URL }}</b></p>
 <div class="card"><div class="body">
-<h3 style="margin-top:0">Invite someone</h3>
-<p class="muted">Add their email (or several, separated by commas). They can then sign in with Google or an emailed link. Send them the app's address yourself: {{ config.BASE_URL }}</p>
-<form method="post" action="/people/invite" class="row"><input name="emails" placeholder="mom@example.com, friend@example.com" style="flex:1"><button class="btn solid">Invite</button></form>
+ <h3>Invite someone</h3>
+ <form method="post" action="/people/invite" class="std row"><input name="emails" placeholder="mom@example.com, friend@example.com" style="flex:1;min-width:220px"><button class="btn primary">Invite</button></form>
 </div></div>
-<div class="card"><div class="body"><h3 style="margin-top:0">Invited</h3>
-<table><tr><th>Email</th><th>Invited</th><th></th></tr>{% for i in invites %}<tr><td>{{ i.email }}</td><td class="muted">{{ i.created_at[:10] }}</td>
-<td>{% if i.email not in config.ADMIN_EMAILS %}<form method="post" action="/people/uninvite"><input type="hidden" name="email" value="{{ i.email }}"><button class="btn grey">Remove</button></form>{% else %}<span class="muted">owner</span>{% endif %}</td></tr>{% endfor %}</table>
+<div class="card"><div class="body"><h3>Invited</h3>
+<table>{% for i in invites %}<tr><td>{{ i.email }}</td><td class="muted small">{{ i.created_at[:10] }}</td>
+<td style="text-align:right">{% if i.email not in config.ADMIN_EMAILS %}<form method="post" action="/people/uninvite" class="inline"><input type="hidden" name="email" value="{{ i.email }}"><button class="icon-btn">Remove</button></form>{% else %}<span class="chip">owner</span>{% endif %}</td></tr>{% endfor %}</table>
 </div></div>
-<div class="card"><div class="body"><h3 style="margin-top:0">Signed up</h3>
-<table><tr><th>Person</th><th>Alerts</th><th>Last sign-in</th></tr>{% for u in users %}<tr><td>{{ u.name or '' }} <span class="muted">{{ u.email }}</span></td><td>{{ u.alert_count }}</td><td class="muted">{{ (u.last_login or '')[:16] }}</td></tr>{% endfor %}</table>
-</div></div><div class="card"><div class="body"><h3 style="margin-top:0">Preset trip</h3>
-<p class="muted">Adds the alerts defined in seed.py (the June 2027 trip) to your account. Safe to press twice.</p>
+<div class="card"><div class="body"><h3>Signed up</h3>
+<table><tr><th>Person</th><th>Alerts</th><th>Last sign-in</th></tr>{% for u in users %}<tr><td>{{ u.name or '' }} <span class="muted">{{ u.email }}</span></td><td>{{ u.alert_count }}</td><td class="muted small">{{ (u.last_login or '')[:16] }}</td></tr>{% endfor %}</table>
+</div></div>
+<div class="card"><div class="body"><h3>Preset trip</h3>
+<p class="muted">Adds the June 2027 trip alerts from seed.py to your account. Safe to press twice.</p>
 <form method="post" action="/people/load-trip"><button class="btn">Load preset trip alerts</button></form></div></div>
 {% endblock %}

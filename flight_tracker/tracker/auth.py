@@ -89,23 +89,31 @@ def send_login_link(email: str) -> str | None:
     if db.recent_login_token(email, _utc(LINK_MINUTES - 1)):
         return None
     token = secrets.token_urlsafe(32)
-    db.save_login_token(_hash(token), email, _utc(LINK_MINUTES))
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    db.save_login_token(_hash(token), email, _utc(LINK_MINUTES), _hash(f"{email}:{code}"))
     link = f"{config.BASE_URL}/login/verify?token={token}"
     if not (config.SMTP_USER and config.SMTP_PASSWORD):
-        print(f"[login link for {email}] {link}")
+        print(f"[login for {email}] code {code}  link {link}")
         return link
     msg = EmailMessage()
-    msg["Subject"] = "Your Flight Tracker sign-in link"
+    msg["Subject"] = f"{code} is your Flight Tracker sign-in code"
     msg["From"] = f"{config.SMTP_FROM_NAME} <{config.SMTP_USER}>"
     msg["To"] = email
-    msg.set_content(f"Tap to sign in to Flight Tracker:\n\n{link}\n\n"
-                    f"This link works once and expires in {LINK_MINUTES} minutes. "
+    msg.set_content(f"Your sign-in code is: {code}\n\n"
+                    "Type it into Flight Tracker, or tap this link to sign in on this device:\n\n"
+                    f"{link}\n\n"
+                    f"The code and link work once and expire in {LINK_MINUTES} minutes. "
                     "If you didn't ask for it, you can ignore this email.")
     with smtplib.SMTP(config.SMTP_HOST, config.SMTP_PORT) as s:
         s.starttls()
         s.login(config.SMTP_USER, config.SMTP_PASSWORD)
         s.send_message(msg)
     return None
+
+
+def verify_login_code(email: str, code: str) -> bool:
+    code = "".join(ch for ch in (code or "") if ch.isdigit())
+    return len(code) == 6 and db.use_login_code(email.lower().strip(), _hash(f"{email.lower().strip()}:{code}"))
 
 
 def verify_login_token(token: str) -> str | None:

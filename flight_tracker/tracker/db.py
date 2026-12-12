@@ -37,6 +37,10 @@ def conn() -> sqlite3.Connection:
             c.execute("ALTER TABLE alerts ADD COLUMN user_id INTEGER")
         if "last_serpapi" not in cols:
             c.execute("ALTER TABLE alerts ADD COLUMN last_serpapi TEXT")
+        tcols = {r["name"] for r in c.execute("PRAGMA table_info(login_tokens)")}
+        if "code_hash" not in tcols:
+            c.execute("ALTER TABLE login_tokens ADD COLUMN code_hash TEXT")
+            c.execute("ALTER TABLE login_tokens ADD COLUMN attempts INTEGER DEFAULT 0")
         cols = {r["name"] for r in c.execute("PRAGMA table_info(approvals)")}
         if "user_id" not in cols:
             c.execute("ALTER TABLE approvals ADD COLUMN user_id INTEGER")
@@ -208,10 +212,26 @@ def is_invited(email: str) -> bool:
         return c.execute("SELECT 1 FROM invites WHERE email=?", (email.lower().strip(),)).fetchone() is not None
 
 
-def save_login_token(token_hash: str, email: str, expires_at: str):
+def save_login_token(token_hash: str, email: str, expires_at: str, code_hash: str = ""):
     with conn() as c:
         c.execute("DELETE FROM login_tokens WHERE expires_at < ?", (now(),))
-        c.execute("INSERT INTO login_tokens(token_hash, email, expires_at) VALUES(?,?,?)", (token_hash, email, expires_at))
+        c.execute("INSERT INTO login_tokens(token_hash, email, expires_at, code_hash) VALUES(?,?,?,?)",
+                  (token_hash, email, expires_at, code_hash))
+
+
+def use_login_code(email: str, code_hash: str, max_attempts: int = 5) -> bool:
+    """Check the 6-digit code for the newest unused link. Each wrong guess counts; after
+    max_attempts the code stops working and a new email is needed."""
+    with conn() as c:
+        row = c.execute("SELECT * FROM login_tokens WHERE email=? AND used=0 AND expires_at > ? "
+                        "ORDER BY expires_at DESC LIMIT 1", (email, now())).fetchone()
+        if not row or not row["code_hash"] or (row["attempts"] or 0) >= max_attempts:
+            return False
+        if row["code_hash"] != code_hash:
+            c.execute("UPDATE login_tokens SET attempts=COALESCE(attempts,0)+1 WHERE token_hash=?", (row["token_hash"],))
+            return False
+        c.execute("UPDATE login_tokens SET used=1 WHERE token_hash=?", (row["token_hash"],))
+        return True
 
 
 def recent_login_token(email: str, since: str) -> bool:

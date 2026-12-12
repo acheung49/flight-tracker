@@ -1,16 +1,39 @@
-{% extends "base.html" %}{% block body %}
-<div class="card"><div class="head {{ 'cash' if d.kind=='cash' }}">{{ d.title }}</div><div class="body">
-<p class="price" style="font-size:22px">{% if d.price_points %}{{ '{:,}'.format(d.price_points) }} points + ${{ '%.2f'|format(d.price_cash or 0) }} fees{% else %}${{ '%.0f'|format(d.price_cash or 0) }}{% endif %}</p>
-<p>{{ d.date }} · {{ d.stops }} stop(s){% if d.premium_pct is not none %} · {{ '%.0f'|format(d.premium_pct) }}% {{ d.cabin }}{% endif %}{% if d.seats_left %} · {{ d.seats_left }} seat(s) left{% endif %}{% if d.program %} · book with <b>{{ d.program }}</b>{% endif %}</p>
-<table><tr><th>Flight</th><th>From</th><th>To</th><th>Departs</th><th>Arrives</th><th>Cabin</th></tr>
-{% for s in d.segments %}<tr><td>{{ s.flight_number }}</td><td>{{ s.origin }}</td><td>{{ s.destination }}</td><td>{{ s.departs_at }}</td><td>{{ s.arrives_at }}</td><td>{{ s.cabin }}</td></tr>{% endfor %}</table>
-{% if d.extra.sample %}<p class="note">This is sample data. Add API keys to see real availability.</p>{% endif %}
-<h3>Approve this itinerary?</h3>
-<p class="muted">Approving does <b>not</b> buy anything or spend points. It logs your approval and opens the booking page for exactly this flight. You complete the purchase yourself on the airline or program site.</p>
-{% if request.query_params.get('need_confirm') %}<p class="note">Tick the box to confirm.</p>{% endif %}
-<form method="post" action="/deals/{{ deal_id }}/approve">
- <label><input type="checkbox" name="confirm" value="true"> I approve booking {{ d.segments|map(attribute='flight_number')|join(' + ') or d.title }} on {{ d.date }}</label><br><br>
- <div class="row"><button class="btn solid">Approve & open booking page</button>
- <button class="btn grey" formaction="/deals/{{ deal_id }}/skip">Skip</button>
- <a class="btn grey" href="/alerts/{{ alert_id }}">Back</a></div>
-</form></div></div>{% endblock %}
+{% extends "base.html" %}{% from "_macros.html" import carrier %}{% block body %}
+<p><a class="icon-btn" href="/alerts/{{ alert_id }}">← Back to results</a></p>
+<div class="card"><div class="body">
+ <div class="summary">
+  <div class="row" style="gap:14px">{{ carrier(d.carriers[0] if d.carriers else '') }}
+   <div><h2 style="margin:0">{% if d.segments %}{{ d.segments[0].origin }} → {{ d.segments[-1].destination }}{% else %}{{ d.title }}{% endif %}</h2>
+   <div class="muted">{{ d.date|nice_date }} · {{ 'Nonstop' if d.stops == 0 else d.stops ~ ' stop' ~ ('s' if d.stops > 1 else '') }} · {{ d.carriers|join(', ') }}</div></div></div>
+  <div style="text-align:right">
+   <div class="price-big">{% if d.price_points %}{{ '{:,}'.format(d.price_points) }} pts{% else %}${{ '{:,.0f}'.format(d.price_cash or 0) }}{% endif %}</div>
+   {% if d.price_points %}<div class="muted">+ ${{ '%.2f'|format(d.price_cash or 0) }} taxes & fees</div>{% endif %}
+  </div>
+ </div>
+ <div class="chips" style="margin:16px 0 6px">
+  {% if d.program %}<span class="chip blue">Book with {{ d.program|title }}</span>{% endif %}
+  {% if d.premium_pct is not none %}<span class="chip">{{ '%.0f'|format(d.premium_pct) }}% {{ d.cabin }}</span>{% endif %}
+  {% if d.seats_left %}<span class="chip green">{{ d.seats_left }} seat{{ 's' if d.seats_left > 1 }} left</span>{% endif %}
+  {% if d.extra.sample %}<span class="chip">Sample data</span>{% endif %}
+ </div>
+ <div class="itinerary">
+ {% for s in d.segments %}
+  <div class="leg"><div class="t">{{ s.departs_at|hhmm }} · {{ airport_label(s.origin) }}</div>
+   <div class="s">{{ s.flight_number }}{% if s.aircraft %} · {{ s.aircraft }}{% endif %} · {{ s.cabin|title }}</div></div>
+  <div class="leg"><div class="t">{{ s.arrives_at|hhmm }} · {{ airport_label(s.destination) }}</div>
+   {% if not loop.last %}<div class="s">Connection</div>{% endif %}</div>
+ {% endfor %}
+ </div>
+
+ <div class="approve">
+  <h3 style="margin-bottom:4px">Want this one?</h3>
+  <p class="muted" style="margin:0">Approving doesn't buy anything or spend points. It saves your choice and opens the booking page for exactly this flight, where you finish the purchase yourself.</p>
+  {% if request.query_params.get('need_confirm') %}<p class="error" style="margin:12px 0 0">Tick the box first to confirm.</p>{% endif %}
+  <form method="post" action="/deals/{{ deal_id }}/approve">
+   <label class="check"><input type="checkbox" name="confirm" value="true"> I approve booking {{ d.segments|map(attribute='flight_number')|join(' + ') or d.title }} on {{ d.date|nice_date }}</label>
+   <div class="row"><button class="btn primary">Approve & open booking page</button>
+   <button class="btn ghost" formaction="/deals/{{ deal_id }}/skip">Not this one</button></div>
+  </form>
+ </div>
+</div></div>
+{% endblock %}

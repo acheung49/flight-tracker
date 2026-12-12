@@ -1,0 +1,21 @@
+{% macro carrier(code) -%}
+{%- set palette = ['#2f5bea','#13845b','#d9534f','#8e44ad','#e67e22','#16a085','#34495e','#c0392b','#2980b9','#7f8c8d'] -%}
+{%- set c = (code or '?')[:2] -%}
+<div class="carrier" style="background:{{ palette[((c[0]|ord_) + ((c[1]|ord_) if c|length > 1 else 0)) % 10] }}">{{ c }}</div>
+{%- endmacro %}
+
+{% macro route(origin, destination) -%}
+{%- set o = origin.split(',') -%}{%- set d = destination.split(',') -%}
+<div class="route">
+ <div class="end"><div class="code">{{ o[0] }}{% if o|length > 1 %}<span class="muted small"> +{{ o|length - 1 }}</span>{% endif %}</div>
+  <div class="city">{{ city(o[0]) }}{% if o|length > 1 %} area{% endif %}</div></div>
+ <div class="line"></div>
+ <div class="end right"><div class="code">{{ d[0] }}{% if d|length > 1 %}<span class="muted small"> +{{ d|length - 1 }}</span>{% endif %}</div>
+  <div class="city">{{ city(d[0]) }}{% if d|length > 1 %} area{% endif %}</div></div>
+</div>
+{%- endmacro %}
+
+{% macro price(d) -%}
+{%- if d.price_points -%}<b>{{ '{:,}'.format(d.price_points) }} pts</b><span>+ ${{ '%.0f'|format(d.price_cash or 0) }} fees</span>
+{%- else -%}<b>${{ '{:,.0f}'.format(d.price_cash or 0) }}</b><span>{{ 'per night' if d.kind == 'hotel' else 'total' }}</span>{%- endif -%}
+{%- endmacro %}

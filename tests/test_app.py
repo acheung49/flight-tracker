@@ -32,7 +32,7 @@ def test_login_required_and_invite_only():
     r = c.post("/login", data={"email": "stranger@example.com"})
     assert "login/verify" not in r.text and "has been invited" in r.text  # same message, no link
     owner = client_for("owner@example.com")
-    assert "Create your first alert" in owner.get("/").text
+    assert "No alerts yet" in owner.get("/").text
 
 
 def test_magic_link_single_use():
@@ -52,15 +52,15 @@ def test_session_cookie_tamper():
 def test_guided_alert_end_to_end():
     c = client_for("owner@example.com")
     r = c.post("/alerts", data=ALERT, follow_redirects=True)
-    assert r.status_code == 200 and "Flights (" in r.text and "Hotels in DAD" in r.text
+    assert r.status_code == 200 and "Flights</h2>" in r.text and "Hotels in Da Nang" in r.text
     a = [a for a, _ in db.list_alerts() if a.destination == "DAD"][0]
     assert a.origin == "SFO,OAK,SJC" and a.max_points == 160000 and a.hotel_check_in == "2027-06-18"
     home = c.get("/").text
-    assert "Premium (75%)" in home and "Da Nang (DAD)" in home
+    assert "160,000 pts" in home and "Da Nang" in home and "DAD" in home
     deal = r.text.split('href="/deals/')[1].split('"')[0]
     assert "need_confirm" in c.post(f"/deals/{deal}/approve", follow_redirects=False).headers["location"]
-    assert "Approval saved" in c.post(f"/deals/{deal}/approve", data={"confirm": "true"}).text
-    assert "approved" in c.get("/approvals").text
+    assert "Approved" in c.post(f"/deals/{deal}/approve", data={"confirm": "true"}).text
+    assert "Approved ·" in c.get("/approvals").text
 
 
 def test_guided_form_errors_and_cash_defaults():
@@ -86,7 +86,7 @@ def test_people_cannot_see_each_other():
     friend = client_for("friend@example.com")
     assert friend.get(mom_alert).status_code == 404
     assert friend.post(mom_alert + "/delete").status_code == 404
-    assert "Create your first alert" in friend.get("/").text
+    assert "No alerts yet" in friend.get("/").text
     owner.post("/people/uninvite", data={"email": "friend@example.com"})
     assert "login/verify" not in TestClient(app).post("/login", data={"email": "friend@example.com"}).text
 
@@ -108,7 +108,7 @@ def test_seed_trip_and_hotel_dates():
     results = [runner.check(a) for a in trip]
     assert all(not r["errors"] for r in results), results
     page = client_for("owner@example.com").get(f"/alerts/{shanghai.id}").text
-    assert "Hotels in Shanghai" in page and "2027-06-04 to 2027-06-10" in page
+    assert "Hotels in Shanghai" in page and "Jun 4 – 10, 2027" in page
 
 
 def test_load_trip_button_admin_only():
@@ -134,3 +134,28 @@ def test_serpapi_checked_once_a_day_unless_forced(monkeypatch):
     assert calls == ["cash", "hotel"]          # scheduled checks: once per day
     runner.check(a, force=True)
     assert calls == ["cash", "hotel", "cash", "hotel"]  # "Search again" always runs
+
+
+def test_sign_in_with_code(capsys):
+    db.add_invite("coder@example.com", None)
+    c = TestClient(app)
+    r = c.post("/login", data={"email": "coder@example.com"})
+    assert 'name="code"' in r.text
+    code = re.search(r"\[login for coder@example.com\] code (\d{6})", capsys.readouterr().out).group(1)
+    wrong = "000000" if code != "000000" else "111111"
+    assert c.post("/login/code", data={"email": "coder@example.com", "code": wrong}).status_code == 400
+    ok = c.post("/login/code", data={"email": "coder@example.com", "code": code}, follow_redirects=False)
+    assert ok.status_code == 303 and "ft_session" in ok.headers.get("set-cookie", "")
+    assert "max-age=31536000" in ok.headers["set-cookie"].lower()
+    # single use, and guessing is capped
+    assert TestClient(app).post("/login/code", data={"email": "coder@example.com", "code": code}).status_code == 400
+
+
+def test_code_guessing_locked_after_5_tries(capsys):
+    db.add_invite("guess@example.com", None)
+    c = TestClient(app)
+    c.post("/login", data={"email": "guess@example.com"})
+    code = re.search(r"\[login for guess@example.com\] code (\d{6})", capsys.readouterr().out).group(1)
+    for i in range(5):
+        c.post("/login/code", data={"email": "guess@example.com", "code": f"{(int(code) + i + 1) % 1000000:06d}"})
+    assert c.post("/login/code", data={"email": "guess@example.com", "code": code}).status_code == 400

@@ -56,4 +56,4 @@ ADMIN_EMAILS = [e.strip().lower() for e in os.getenv("ADMIN_EMAILS", "").split("
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
 GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "")
 SMTP_FROM_NAME = os.getenv("SMTP_FROM_NAME", "Flight Tracker")
-SESSION_DAYS = int(os.getenv("SESSION_DAYS", "60"))
+SESSION_DAYS = int(os.getenv("SESSION_DAYS", "365"))

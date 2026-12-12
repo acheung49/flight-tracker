@@ -16,7 +16,48 @@ from .notify import describe
 
 HERE = Path(__file__).parent
 templates = Jinja2Templates(directory=str(HERE / "templates"))
-templates.env.globals.update(describe=describe, config=config, airport_label=airports.label)
+templates.env.globals.update(describe=describe, config=config, airport_label=airports.label,
+                             city=lambda code: airports.CITY_OF.get(code, code))
+templates.env.filters["ord_"] = ord
+
+
+def nice_date(iso: str, with_year: bool = False) -> str:
+    try:
+        d = date.fromisoformat(iso[:10])
+    except (ValueError, TypeError):
+        return iso or ""
+    out = f"{d:%a, %b} {d.day}"
+    return f"{out}, {d.year}" if with_year else out
+
+
+def date_range(a: str, b: str) -> str:
+    if not b or a == b:
+        return nice_date(a, True)
+    da, db_ = date.fromisoformat(a), date.fromisoformat(b)
+    if da.year == db_.year and da.month == db_.month:
+        return f"{da:%b} {da.day} – {db_.day}, {db_.year}"
+    return f"{da:%b} {da.day} – {db_:%b} {db_.day}, {db_.year}"
+
+
+def hhmm(ts: str) -> str:
+    """'2027-06-17T13:05' or '2027-06-17 13:05' -> '1:05 PM'"""
+    t = (ts or "").replace("T", " ")[11:16]
+    if len(t) != 5:
+        return ""
+    h, m = int(t[:2]), t[3:]
+    return f"{(h % 12) or 12}:{m} {'AM' if h < 12 else 'PM'}"
+
+
+def best_deal(rows, kind):
+    flights = [r for r in rows if r[1].kind != "hotel"]
+    if not flights:
+        return None
+    key = (lambda r: (r[1].price_points or 0, r[1].price_cash or 0)) if kind == "award" else (lambda r: r[1].price_cash or 0)
+    return min(flights, key=key)
+
+
+templates.env.filters.update(nice_date=nice_date, hhmm=hhmm)
+templates.env.globals.update(date_range=date_range)
 
 DEFAULT_POINTS = {"economy": 60000, "premium": 90000, "business": 160000, "first": 250000}
 
@@ -127,6 +168,18 @@ def login_send(request: Request, email: str = Form(...)):
     return page(request, "login.html", {"google": auth.google_enabled(), "sent_to": email, "dev_link": dev_link})
 
 
+@app.post("/login/code", response_class=HTMLResponse)
+def login_code(request: Request, email: str = Form(...), code: str = Form(...)):
+    email = email.strip().lower()
+    if not auth.verify_login_code(email, code):
+        return page(request, "login.html", {"google": auth.google_enabled(), "sent_to": email,
+                    "error": "That code didn't work. Check the newest email, or request a new code."}, 400)
+    uid = auth.sign_in(email)
+    r = RedirectResponse("/", status_code=303)
+    r.set_cookie(auth.COOKIE, auth.make_session(uid), **auth.cookie_kwargs())
+    return r
+
+
 @app.get("/login/verify")
 def login_verify(request: Request, token: str = ""):
     email = auth.verify_login_token(token)
@@ -222,8 +275,10 @@ def load_trip(request: Request):
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request):
     user = me(request)
+    alerts = db.list_alerts(user["id"])
+    best = {a.id: best_deal(db.deals_for(a.id), a.kind) for a, _ in alerts}
     return page(request, "index.html", {
-        "alerts": db.list_alerts(user["id"]),
+        "alerts": alerts, "best": best, "airport_options": airports.options(), "today": date.today().isoformat(),
         "sample_mode": not config.SEATS_AERO_API_KEY or not config.SERPAPI_API_KEY,
     })
 
@@ -255,8 +310,13 @@ def _form_ctx(a: Alert | None, error: str = "", raw: dict | None = None) -> dict
 
 @app.get("/alerts/new", response_class=HTMLResponse)
 def new_alert(request: Request):
+    """Also reached from the home page's search bar, which pre-fills the first questions."""
     me(request)
-    return page(request, "form.html", _form_ctx(None))
+    keys = ("origin", "destination", "start_date", "end_date", "kind")
+    prefill = {k: request.query_params[k] for k in keys if request.query_params.get(k)}
+    if prefill.get("kind") == "cash":
+        prefill.setdefault("cabin", "economy")
+    return page(request, "form.html", _form_ctx(None, raw=prefill))
 
 
 @app.get("/alerts/{alert_id}/edit", response_class=HTMLResponse)

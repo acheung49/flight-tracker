@@ -1,4 +1,9 @@
-{% extends "base.html" %}{% block body %}<h2>Approvals</h2>
-<div class="card"><div class="body"><table><tr><th>When (UTC)</th><th>Status</th><th>Itinerary</th></tr>
-{% for r in rows %}<tr><td>{{ r.created_at }}</td><td>{{ r.status }}</td><td><a href="/deals/{{ r.deal_id }}">{{ r.note or ('deal ' ~ r.deal_id) }}</a></td></tr>{% endfor %}
-</table></div></div>{% endblock %}
+{% extends "base.html" %}{% block body %}<h1>Approvals</h1>
+<p class="muted">Flights you said yes (or no) to. Nothing here was bought automatically.</p>
+<div class="list">{% for r in rows %}
+ <a class="flight" href="/deals/{{ r.deal_id }}" style="grid-template-columns:44px 1fr auto">
+  <div class="carrier" style="background:{{ 'var(--good-soft)' if r.status == 'approved' else 'var(--bg)' }};color:{{ 'var(--good)' if r.status == 'approved' else 'var(--muted)' }};font-size:18px">{{ '✓' if r.status == 'approved' else '–' }}</div>
+  <div class="main"><div class="t">{{ r.note or ('Deal ' ~ r.deal_id) }}</div><div class="s">{{ r.status|title }} · {{ r.created_at[:16] }} UTC</div></div>
+  <div class="meta">View</div></a>
+{% else %}<div class="empty">No approvals yet.</div>{% endfor %}</div>
+{% endblock %}

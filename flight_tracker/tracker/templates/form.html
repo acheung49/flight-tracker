@@ -1,14 +1,15 @@
 {% extends "base.html" %}{% block body %}
-<h2>{{ 'Edit alert' if a else 'New alert' }}</h2>
+<h1>{{ 'Edit alert' if a else 'Watch a trip' }}</h1>
+<p class="muted" style="margin-top:0">Answer a few quick questions. You can change anything later.</p>
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
-<form method="post" action="/alerts" id="f">
+<form method="post" action="/alerts" id="f" class="std">
 <input type="hidden" name="id" value="{{ a.id if a else '' }}">
 <datalist id="airports">{% for o in airport_options %}<option value="{{ o.label }}">{% endfor %}</datalist>
 <div class="card"><div class="body">
 
 <div class="step"><h3><span class="n">1</span>Where are you flying from?</h3>
  <input name="origin" list="airports" required autocomplete="off" placeholder="City or airport, like San Francisco Bay Area" value="{{ v.origin or '' }}">
- <p class="muted">Pick an "area" to search every airport nearby.</p></div>
+ <p class="hint">Pick an "area" to search every airport nearby.</p></div>
 
 <div class="step"><h3><span class="n">2</span>Where to?</h3>
  <input name="destination" list="airports" required autocomplete="off" placeholder="City or airport, like Da Nang" value="{{ v.destination or '' }}"></div>
@@ -16,7 +17,7 @@
 <div class="step"><h3><span class="n">3</span>When could you leave?</h3>
  <div class="two"><div><label>Earliest day</label><input type="date" name="start_date" min="{{ today }}" required value="{{ v.start_date }}"></div>
  <div><label>Latest day</label><input type="date" name="end_date" min="{{ today }}" value="{{ v.end_date }}"></div></div>
- <p class="muted">A few days of flexibility finds a lot more deals. This is one-way: make a second alert for your return.</p></div>
+ <p class="hint">A few days of flexibility finds a lot more deals. This is one-way: make a second alert for your return.</p></div>
 
 <div class="step"><h3><span class="n">4</span>How do you want to pay?</h3>
  <div class="tiles">
@@ -33,11 +34,11 @@
  <div id="budget-award">
   <div class="two"><div><label>Most points per person</label><input name="max_points" inputmode="numeric" id="max_points" placeholder="{{ '{:,}'.format(default_points[v.cabin]) }}" value="{{ v.max_points or '' }}"></div>
   <div><label>Most you'd pay in taxes and fees ($)</label><input name="max_fees" inputmode="decimal" value="{{ v.max_fees if v.max_fees is not none else '' }}"></div></div>
-  <p class="muted">Leave points blank to use a typical good price for that seat.</p></div>
+  <p class="hint">Leave points blank to use a typical good price for that seat.</p></div>
  <div id="budget-cash"><label>Alert me when the fare is under ($, total for everyone)</label><input name="cash_budget" inputmode="decimal" placeholder="800" value="{{ v.cash_budget or '' }}"></div></div>
 
 <div class="step"><h3><span class="n">7</span>Want hotel deals there too?</h3>
- <label class="row"><input type="checkbox" name="want_hotels" value="true" id="want_hotels" {{ 'checked' if v.want_hotels=='true' }}> Yes, watch hotels at my destination</label>
+ <label class="toggle"><input type="checkbox" name="want_hotels" value="true" id="want_hotels" {{ 'checked' if v.want_hotels=='true' }}> Yes, watch hotels at my destination</label>
  <div id="hotel-box" class="two" style="margin-top:10px">
   <div><label>Check in</label><input type="date" name="hotel_check_in" value="{{ v.hotel_check_in or '' }}"></div>
   <div><label>Check out</label><input type="date" name="hotel_check_out" value="{{ v.hotel_check_out or '' }}"></div>
@@ -53,13 +54,13 @@
   <div><label>Hotel min rating (out of 5)</label><input type="number" step="0.1" min="0" max="5" name="hotel_min_rating" value="{{ v.hotel_min_rating }}"></div>
   <div><label>Hotel city (if different from the airport)</label><input name="hotel_city" placeholder="e.g. Hoi An" value="{{ v.hotel_city or '' }}"></div>
  </div>
- <p class="row" style="margin-top:12px"><label><input type="hidden" name="notify_email" value=""><input type="checkbox" name="notify_email" value="true" {{ 'checked' if v.notify_email=='true' }}> Email me new deals</label>
- {% if user.is_admin %}<label><input type="checkbox" name="notify_push" value="true" {{ 'checked' if v.notify_push=='true' }}> Phone push</label>
- <label><input type="checkbox" name="notify_sms" value="true" {{ 'checked' if v.notify_sms=='true' }}> Text message</label>{% endif %}</p>
+ <p class="row" style="margin-top:14px;gap:18px"><label class="toggle"><input type="hidden" name="notify_email" value=""><input type="checkbox" name="notify_email" value="true" {{ 'checked' if v.notify_email=='true' }}> Email me new deals</label>
+ {% if user.is_admin %}<label class="toggle"><input type="checkbox" name="notify_push" value="true" {{ 'checked' if v.notify_push=='true' }}> Phone push</label>
+ <label class="toggle"><input type="checkbox" name="notify_sms" value="true" {{ 'checked' if v.notify_sms=='true' }}> Text message</label>{% endif %}</p>
 </details>
 
-<p style="margin-top:22px"><button class="btn solid" style="font-size:17px;padding:12px 22px">{{ 'Save and search' if a else 'Start watching' }}</button>
-<a class="btn grey" href="/">Cancel</a></p>
+<p style="margin-top:22px"><button class="btn primary big">{{ 'Save and search' if a else 'Start watching' }}</button>
+<a class="btn ghost" href="/">Cancel</a></p>
 </div></div></form>
 <script>
 const f = document.getElementById("f"), pts = {{ default_points|tojson }};

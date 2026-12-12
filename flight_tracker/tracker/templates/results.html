@@ -1,19 +1,52 @@
-{% extends "base.html" %}{% block body %}
-<h2>{{ a.origin }} → {{ a.destination }} <span class="muted">{{ a.start_date }} – {{ a.end_date }} · {{ a.cabin|title }}</span></h2>
-<div class="row"><form method="post" action="/alerts/{{ a.id }}/check"><button class="btn">🔍 Search again</button></form><a class="btn grey" href="/alerts/{{ a.id }}/edit">Edit filters</a></div>
+{% extends "base.html" %}{% from "_macros.html" import route, carrier, price %}{% block body %}
 <div class="card"><div class="body">
-<h3>Flights ({{ flights|length }})</h3>
-{% if not flights %}<p class="muted">Nothing matches your filters right now. It will keep checking.</p>{% else %}
-<table><tr><th>Date</th><th>Flights</th><th>Program</th><th>Price</th><th>Stops</th><th>Premium</th><th></th></tr>
-{% for id, d, first in flights %}<tr>
- <td>{{ d.date }}</td><td>{{ d.carriers|join(', ') }}<br><span class="muted">{{ d.segments|map(attribute='flight_number')|join(' · ') }}</span></td>
- <td>{{ d.program or '—' }}</td>
- <td class="price">{% if d.price_points %}{{ '{:,}'.format(d.price_points) }} pts<br><span class="muted">+ ${{ '%.0f'|format(d.price_cash or 0) }}</span>{% else %}${{ '%.0f'|format(d.price_cash) }}{% endif %}</td>
- <td>{{ d.stops }}</td><td>{{ '%.0f'|format(d.premium_pct) ~ '%' if d.premium_pct is not none else '—' }}</td>
- <td><a class="btn" href="/deals/{{ id }}">Review</a>{% if d.extra.sample %}<br><span class="muted">sample</span>{% endif %}</td></tr>{% endfor %}
-</table>{% endif %}
-{% if a.hotel_max_nightly %}<h3>Hotels in {{ a.hotel_city or a.destination }} ({{ hotels|length }}){% if a.hotel_check_in %} <span class="muted">{{ a.hotel_check_in }} to {{ a.hotel_check_out }}</span>{% endif %}</h3>
-<table><tr><th>Hotel</th><th>Per night</th><th>Rating</th><th></th></tr>
-{% for id, d, first in hotels %}<tr><td>{{ d.title }}</td><td class="price">${{ '%.0f'|format(d.price_cash) }}</td><td>{{ d.extra.rating }}</td><td><a class="btn" href="{{ d.booking_url }}" target="_blank" rel="noopener">Open</a></td></tr>{% endfor %}
-</table>{% endif %}
-</div></div>{% endblock %}
+ <div class="summary">
+  <div style="flex:1;min-width:240px">
+   <div class="muted small" style="font-weight:700;text-transform:uppercase;letter-spacing:.05em">{{ 'Points' if a.kind == 'award' else 'Cash fare' }} · {{ 'Premium economy' if a.cabin == 'premium' else a.cabin|title }}</div>
+   {% if a.name %}<div style="font-weight:700;color:var(--ink-2);margin-top:2px">{{ a.name }}</div>{% endif %}
+   {{ route(a.origin, a.destination) }}
+   <div style="font-weight:600;margin-top:8px">{{ date_range(a.start_date, a.end_date) }} · {{ a.travelers }} traveler{{ 's' if a.travelers > 1 }}</div>
+  </div>
+  <div class="row">
+   <form method="post" action="/alerts/{{ a.id }}/check" class="inline"><button class="btn">↻ Search again</button></form>
+   <a class="btn" href="/alerts/{{ a.id }}/edit">Edit</a>
+  </div>
+ </div>
+</div></div>
+
+<div class="section-title"><h2>Flights</h2><span class="muted">{{ flights|length }} match{{ 'es' if flights|length != 1 }} · cheapest first</span></div>
+<div class="list">
+{% for id, d, first in flights %}
+ <a class="flight" href="/deals/{{ id }}">
+  {{ carrier(d.carriers[0] if d.carriers else '') }}
+  <div class="main">
+   <div class="t">{% if d.segments %}{{ d.segments[0].departs_at|hhmm }} – {{ d.segments[-1].arrives_at|hhmm }}{% else %}{{ d.date|nice_date }}{% endif %}{% if d.extra.sample %}<span class="tag-sample">sample</span>{% endif %}</div>
+   <div class="s">{% if d.segments %}{{ d.date|nice_date }} · {% endif %}{{ d.carriers|join(', ') }}{% if d.program %} · book with {{ d.program|title }}{% endif %}</div>
+  </div>
+  <div class="meta">{{ 'Nonstop' if d.stops == 0 else d.stops ~ ' stop' ~ ('s' if d.stops > 1 else '') }}{% if d.segments|length > 1 %}<br><span class="muted small">via {{ d.segments[:-1]|map(attribute='destination')|join(', ') }}</span>{% endif %}
+   {% if d.premium_pct is not none and a.kind == 'award' %}<br><span class="muted small">{{ '%.0f'|format(d.premium_pct) }}% {{ d.cabin }}</span>{% endif %}</div>
+  <div class="price">{{ price(d) }}</div>
+ </a>
+{% else %}
+ <div class="empty">Nothing matches your filters right now. We'll keep checking and email you when something shows up.</div>
+{% endfor %}
+</div>
+
+{% if a.hotel_max_nightly %}
+<div class="section-title"><h2>Hotels in {{ a.hotel_city or city(a.destination.split(',')[0]) }}</h2>
+ <span class="muted">{% if a.hotel_check_in %}{{ date_range(a.hotel_check_in, a.hotel_check_out) }}{% endif %}</span></div>
+<div class="list">
+{% for id, d, first in hotels %}
+ <a class="flight" href="{{ d.booking_url }}" target="_blank" rel="noopener">
+  <div class="carrier" style="background:var(--primary-soft);color:var(--primary);font-size:18px">🏨</div>
+  <div class="main"><div class="t">{{ d.title }}{% if d.extra.sample %}<span class="tag-sample">sample</span>{% endif %}</div>
+   <div class="s">{% if d.extra.rating %}★ {{ d.extra.rating }}{% endif %}{% if d.extra.reviews %} · {{ '{:,}'.format(d.extra.reviews) }} reviews{% endif %}</div></div>
+  <div class="meta">Open ↗</div>
+  <div class="price">{{ price(d) }}</div>
+ </a>
+{% else %}
+ <div class="empty">No hotels under ${{ a.hotel_max_nightly|int }} a night yet.</div>
+{% endfor %}
+</div>
+{% endif %}
+{% endblock %}

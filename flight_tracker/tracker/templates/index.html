@@ -1,33 +1,56 @@
-{% extends "base.html" %}{% block body %}
-{% if sample_mode and user.is_admin %}<p class="note">Some API keys aren't set, so those sources show <b>sample data</b>. Add keys to <code>.env</code> to see real results.</p>{% endif %}
-{% if not alerts %}<div class="card"><div class="body" style="text-align:center;padding:36px 20px">
-<h2 style="margin-top:0">Hi{{ ' ' ~ user.name.split(' ')[0] if user.name }}! Let's find you a deal.</h2>
-<p>Tell us where you want to go and when. We'll keep checking and email you when a good flight or hotel shows up.</p>
-<a class="btn solid" href="/alerts/new">Create your first alert</a>
-<p class="muted" style="margin-top:22px">Tip: add this app to your home screen. On iPhone tap Share, then "Add to Home Screen". On Android tap the ⋮ menu, then "Install app".</p>
-</div></div>{% endif %}
-{% for a, last in alerts %}
-<div class="card"><div class="head {{ 'cash' if a.kind=='cash' }}">{{ a.name or ('Flight Alert · Points' if a.kind=='award' else 'Flight Alert · Cash') }}<span>✈</span></div>
-<div class="body">
- <div class="route"><div><span class="lbl">From</span>{% for c in a.origin.split(',') %}{{ airport_label(c) }}{{ '<br>'|safe if not loop.last }}{% endfor %}</div>
- <div style="text-align:right"><span class="lbl">To</span>{% for c in a.destination.split(',') %}{{ airport_label(c) }}{{ '<br>'|safe if not loop.last }}{% endfor %}</div></div>
- <p><b>{{ a.start_date }} – {{ a.end_date }}</b> <span class="muted">· {{ 'points' if a.kind=='award' else 'cash fare' }}</span></p>
- <div class="chips">
-  <div class="chip">{{ a.cabin|title }}{{ '/First' if a.cabin=='business' }}</div><div class="chip">Travelers ({{ a.travelers }})</div>
-  <div class="chip on">{{ 'Any stops' if a.max_stops is none else ('Nonstop' if a.max_stops==0 else a.max_stops ~ ' stop or fewer') }}</div>
-  <div class="chip on">Programs ({{ a.programs or 'All' }})</div>
-  <div class="chip">Airlines ({{ a.airlines or 'All' }})</div>
-  {% if a.kind=='award' %}<div class="chip on">★ Premium ({{ a.min_premium_pct }}%)</div>{% endif %}
-  <div class="chip on">{{ 'Max fees' if a.kind=='award' else 'Max fare' }} ({{ '$%d'|format(a.max_fees) if a.max_fees is not none else 'any' }})</div>
-  {% if a.kind=='award' %}<div class="chip on">Max points ({{ '{:,}'.format(a.max_points) if a.max_points else 'any' }})</div>{% endif %}
-  {% if a.hotel_max_nightly %}<div class="chip on">Hotels ≤ ${{ a.hotel_max_nightly|int }}/night{% if a.hotel_check_in %} · {{ a.hotel_check_in[5:] }} to {{ a.hotel_check_out[5:] }}{% endif %}</div>{% endif %}
- </div>
- <p class="muted">Notify: {{ ['email' if a.notify_email, 'push' if a.notify_push, 'SMS' if a.notify_sms]|select|join(', ') or 'off' }} · Last checked {{ (last ~ ' UTC') if last else 'not yet' }}</p>
- <div class="row">
-  <a class="btn" href="/alerts/{{ a.id }}">View deals</a>
-  <form method="post" action="/alerts/{{ a.id }}/check"><button class="btn">🔍 Search again</button></form>
-  <a class="btn grey" href="/alerts/{{ a.id }}/edit">Edit</a>
-  <form method="post" action="/alerts/{{ a.id }}/delete" onsubmit="return confirm('Delete this alert?')"><button class="btn grey">Delete</button></form>
- </div>
+{% extends "base.html" %}{% from "_macros.html" import route %}{% block body %}
+<section class="hero">
+ <h1>{% if user.name %}Hi {{ user.name.split(' ')[0] }}, w{% else %}W{% endif %}here to <span>next</span>?</h1>
+ <p class="muted" style="font-size:16px;margin:0">Tell us the trip. We'll keep watching and email you when a good deal shows up.</p>
+ <datalist id="airports">{% for o in airport_options %}<option value="{{ o.label }}">{% endfor %}</datalist>
+ <form class="search" method="get" action="/alerts/new">
+  <div class="field wide"><label>From</label><input name="origin" list="airports" placeholder="City or airport" autocomplete="off" required></div>
+  <div class="field wide"><label>To</label><input name="destination" list="airports" placeholder="Where to?" autocomplete="off" required></div>
+  <div class="field"><label>Leave after</label><input type="date" name="start_date" min="{{ today }}" required></div>
+  <div class="field"><label>Pay with</label>
+   <div class="paytoggle"><label><input type="radio" name="kind" value="award" checked>Points</label><label><input type="radio" name="kind" value="cash">Cash</label></div></div>
+  <button class="btn primary go">Watch this trip</button>
+ </form>
+</section>
+
+{% if sample_mode and user.is_admin %}<p class="note" style="margin-top:20px">Some API keys aren't set yet, so those results are <b>sample data</b>. Add them in the app's Configuration.</p>{% endif %}
+
+<div class="section-title"><h2>Your alerts</h2>{% if alerts %}<span class="muted">{{ alerts|length }} watching</span>{% endif %}</div>
+{% if not alerts %}
+<div class="card"><div class="body empty">
+ <div style="font-size:40px">🧳</div>
+ <h3 style="color:var(--ink);margin:8px 0 6px">No alerts yet</h3>
+ <p>Use the search bar above to start watching a trip.</p>
+ <p class="small">Tip: add this app to your home screen. iPhone: Share, then "Add to Home Screen". Android: ⋮ menu, then "Install app".</p>
 </div></div>
-{% endfor %}{% endblock %}
+{% else %}
+<div class="alerts">
+{% for a, last in alerts %}{% set b = best[a.id] %}
+ <article class="card alert">
+  <div class="top">
+   <div class="kind {{ 'points' if a.kind == 'award' else 'cash' }}">{{ 'Points' if a.kind == 'award' else 'Cash fare' }} · {{ 'Premium economy' if a.cabin == 'premium' else a.cabin|title }}</div>
+   {% if a.name %}<div class="name">{{ a.name }}</div>{% endif %}
+   {{ route(a.origin, a.destination) }}
+   <div class="dates">{{ date_range(a.start_date, a.end_date) }}</div>
+   <div class="chips">
+    <span class="chip">{{ 'Any stops' if a.max_stops is none else ('Nonstop' if a.max_stops == 0 else '≤ ' ~ a.max_stops ~ ' stop') }}</span>
+    {% if a.travelers > 1 %}<span class="chip">{{ a.travelers }} travelers</span>{% endif %}
+    {% if a.kind == 'award' %}<span class="chip">≤ {{ '{:,}'.format(a.max_points or 0) }} pts</span>{% if a.max_fees is not none %}<span class="chip">≤ ${{ a.max_fees|int }} fees</span>{% endif %}
+    {% else %}<span class="chip">under ${{ a.max_fees|int }}</span>{% endif %}
+    {% if a.hotel_max_nightly %}<span class="chip blue">🏨 hotels ≤ ${{ a.hotel_max_nightly|int }}</span>{% endif %}
+   </div>
+  </div>
+  {% if b %}<a class="best" href="/deals/{{ b[0] }}"><div><div class="lbl">Best right now</div><div class="small">{{ b[1].date|nice_date }} · {{ b[1].carriers|join(', ') }}</div></div>
+   <div class="price">{% if b[1].price_points %}{{ '{:,}'.format(b[1].price_points) }} pts{% else %}${{ '{:,.0f}'.format(b[1].price_cash) }}{% endif %}</div></a>
+  {% else %}<div class="best none">{{ 'Nothing matches yet. Still watching.' if last else 'First search starting soon.' }}</div>{% endif %}
+  <div class="foot">
+   <a class="btn primary" href="/alerts/{{ a.id }}">See deals</a>
+   <span class="spacer"></span>
+   <a class="icon-btn" href="/alerts/{{ a.id }}/edit">Edit</a>
+   <form method="post" action="/alerts/{{ a.id }}/delete" class="inline" onsubmit="return confirm('Stop watching this trip?')"><button class="icon-btn">Delete</button></form>
+  </div>
+ </article>
+{% endfor %}
+</div>
+{% endif %}
+{% endblock %}
