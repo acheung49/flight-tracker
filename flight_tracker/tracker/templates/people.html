@@ -10,4 +10,7 @@
 </div></div>
 <div class="card"><div class="body"><h3 style="margin-top:0">Signed up</h3>
 <table><tr><th>Person</th><th>Alerts</th><th>Last sign-in</th></tr>{% for u in users %}<tr><td>{{ u.name or '' }} <span class="muted">{{ u.email }}</span></td><td>{{ u.alert_count }}</td><td class="muted">{{ (u.last_login or '')[:16] }}</td></tr>{% endfor %}</table>
-</div></div>{% endblock %}
+</div></div><div class="card"><div class="body"><h3 style="margin-top:0">Preset trip</h3>
+<p class="muted">Adds the alerts defined in seed.py (the June 2027 trip) to your account. Safe to press twice.</p>
+<form method="post" action="/people/load-trip"><button class="btn">Load preset trip alerts</button></form></div></div>
+{% endblock %}

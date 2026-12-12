@@ -1,6 +1,21 @@
 """Settings come from environment variables (or a .env file next to the code)."""
+import json
 import os
+import secrets
 from pathlib import Path
+
+# Home Assistant app: settings from the Configuration tab arrive in /data/options.json.
+HA_OPTIONS = Path(os.getenv("HA_OPTIONS_FILE", "/data/options.json"))
+if HA_OPTIONS.exists():
+    for key, value in json.loads(HA_OPTIONS.read_text()).items():
+        if value not in (None, "", []):
+            os.environ.setdefault(key.upper(), ",".join(value) if isinstance(value, list) else str(value))
+    os.environ.setdefault("TRACKER_DB", str(HA_OPTIONS.parent / "tracker.db"))
+    if not os.getenv("SECRET_KEY"):  # generate once, keep across restarts and backups
+        key_file = HA_OPTIONS.parent / "secret_key"
+        if not key_file.exists():
+            key_file.write_text(secrets.token_urlsafe(48))
+        os.environ["SECRET_KEY"] = key_file.read_text().strip()
 
 _env = Path(__file__).resolve().parent.parent / ".env"
 if _env.exists():

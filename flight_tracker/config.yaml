@@ -1,0 +1,38 @@
+name: Flight Tracker
+version: "0.3.0"
+slug: flight_tracker
+description: Alerts for business-class award seats, cheap fares and hotel deals, for you and invited family.
+url: https://github.com/acheung49/flight-tracker
+arch:
+  - aarch64
+  - amd64
+  - armv7
+init: false
+boot: auto
+startup: application
+ports:
+  8000/tcp: 8099
+ports_description:
+  8000/tcp: Web app (point Cloudflared here)
+webui: "http://[HOST]:[PORT:8000]"
+watchdog: "http://[HOST]:[PORT:8000]/healthz"
+backup: hot
+options:
+  tracker_base_url: "http://homeassistant.local:8099"
+  admin_emails: ""
+  seats_aero_api_key: ""
+  serpapi_api_key: ""
+  smtp_user: ""
+  smtp_password: ""
+  check_interval_minutes: 60
+schema:
+  tracker_base_url: url
+  admin_emails: str
+  seats_aero_api_key: password?
+  serpapi_api_key: password?
+  smtp_user: email?
+  smtp_password: password?
+  google_client_id: str?
+  google_client_secret: password?
+  ntfy_topic: str?
+  check_interval_minutes: int(0,1440)

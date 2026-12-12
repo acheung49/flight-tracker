@@ -1,0 +1,14 @@
+# Flight Tracker
+
+Alerts for award seats (points), cheap cash fares and hotels. Invite-only accounts for family.
+
+## Settings (Configuration tab)
+- **tracker_base_url**: the address people open. Use your Cloudflare address once it's set up,
+  e.g. `https://flights.yourdomain.com`. Sign-in links and alert emails use it.
+- **admin_emails**: your email. You can sign in and invite others from the People page.
+- **seats_aero_api_key**, **serpapi_api_key**: data sources. Leave blank to see sample data.
+- **smtp_user**, **smtp_password**: a Gmail address and a Gmail app password, for sign-in links and alerts.
+- **google_client_id**, **google_client_secret** (optional): adds "Continue with Google".
+- **check_interval_minutes**: how often alerts are re-checked. 0 turns checking off.
+
+Everything is stored in this app's own data folder, so it's included in Home Assistant backups.

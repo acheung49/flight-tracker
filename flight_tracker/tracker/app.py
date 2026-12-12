@@ -206,6 +206,17 @@ def uninvite(request: Request, email: str = Form(...)):
     return RedirectResponse("/people", status_code=303)
 
 
+@app.post("/people/load-trip")
+def load_trip(request: Request):
+    """Admin shortcut: add the preset trip alerts from seed.py to your own account."""
+    user = me(request)
+    if not user["is_admin"]:
+        raise HTTPException(404)
+    from . import seed
+    seed.main(user["email"])
+    return RedirectResponse("/", status_code=303)
+
+
 # ---- alerts -----------------------------------------------------------------
 
 @app.get("/", response_class=HTMLResponse)

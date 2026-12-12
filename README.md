@@ -30,7 +30,11 @@ program's booking page opens set to that itinerary so you finish the purchase yo
 - Phone push and SMS settings belong to the site owner, so they only fire for admin alerts for now. Everyone gets email.
 - seats.aero's Pro API is licensed for personal, non-commercial use. Check its terms before relying on one key for a group.
 
-## Put it online (Render, about $7.25/month)
+## Run it on your Home Assistant Raspberry Pi (recommended, free)
+The `flight_tracker/` folder is a Home Assistant app. See **[docs/home-assistant.md](docs/home-assistant.md)**
+for install, settings, sharing through Cloudflared, updates and backups.
+
+## Put it online with Render instead (about $7.25/month)
 1. Sign up at render.com and connect GitHub.
 2. **New > Blueprint**, pick this repo. Render reads `render.yaml` and creates the service with a 1 GB disk.
 3. Fill in the env vars it asks for: `TRACKER_BASE_URL` (your `https://….onrender.com` address), `ADMIN_EMAILS`, the API keys,
@@ -45,13 +49,13 @@ Fly.io works too: see `fly.toml`.
 ```bash
 git clone <this repo> && cd flight-tracker
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env        # add keys when you have them
-uvicorn tracker.app:app --port 8000
+pip install -r flight_tracker/requirements.txt pytest
+cp .env.example flight_tracker/.env   # add keys when you have them
+cd flight_tracker && uvicorn tracker.app:app --port 8000
 ```
 Open http://localhost:8000. Put your email in `ADMIN_EMAILS` in `.env`; without email settings the sign-in link is shown on screen.
 
-To preload the June 2027 wedding trip (Bay Area → Shanghai, Shanghai → Da Nang, Vietnam → Bay Area, plus hotels in Shanghai and Da Nang): `python -m tracker.seed` (adds them to the first `ADMIN_EMAILS` account), or edit `tracker/seed.py` first. The app re-checks every alert every `CHECK_INTERVAL_MINUTES` while it runs.
+To preload the June 2027 wedding trip (Bay Area → Shanghai, Shanghai → Da Nang, Vietnam → Bay Area, plus hotels in Shanghai and Da Nang): `python -m tracker.seed` (from `flight_tracker/`) (adds them to the first `ADMIN_EMAILS` account), or edit `flight_tracker/tracker/seed.py` first. The app re-checks every alert every `CHECK_INTERVAL_MINUTES` while it runs.
 To check from cron instead: `python -m tracker.runner` (once) or `python -m tracker.runner --loop`.
 
 Tests: `python -m pytest -q`

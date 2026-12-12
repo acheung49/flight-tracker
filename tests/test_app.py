@@ -109,3 +109,11 @@ def test_seed_trip_and_hotel_dates():
     assert all(not r["errors"] for r in results), results
     page = client_for("owner@example.com").get(f"/alerts/{shanghai.id}").text
     assert "Hotels in Shanghai" in page and "2027-06-04 to 2027-06-10" in page
+
+
+def test_load_trip_button_admin_only():
+    owner = client_for("owner@example.com")
+    owner.post("/people/invite", data={"emails": "kid@example.com"})
+    assert client_for("kid@example.com").post("/people/load-trip").status_code == 404
+    owner.post("/people/load-trip")
+    assert "Wedding trip 1/3" in owner.get("/").text
