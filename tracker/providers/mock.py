@@ -63,10 +63,13 @@ def mock_cash_deals(alert: Alert) -> list[Deal]:
 
 
 def mock_hotel_deals(alert: Alert) -> list[Deal]:
+    from .serpapi import CITY, stay_dates
     d = alert.destination.split(",")[0].strip().upper()
-    r = _rng("hotel", d, alert.start_date)
-    names = ["Harbor View Hotel", "The Union Square Inn", "Marina Suites", "Hotel Nob Hill", "Bayside Grand"]
-    return [Deal(kind="hotel", key=f"mock-hotel:{n}:{alert.start_date}", title=n, date=alert.start_date,
+    city = alert.hotel_city or CITY.get(d, d)
+    check_in, check_out = stay_dates(alert)
+    r = _rng("hotel", d, check_in)
+    names = [f"{city} {n}" for n in ["Riverside Hotel", "Grand Plaza", "Old Town Suites", "Bay Resort", "Central Inn"]]
+    return [Deal(kind="hotel", key=f"mock-hotel:{n}:{check_in}", title=n, date=check_in,
                  price_cash=float(r.randint(120, 420)), extra={"rating": round(r.uniform(3.6, 4.9), 1), "sample": True},
                  booking_url="https://www.google.com/travel/hotels")
             for n in names]

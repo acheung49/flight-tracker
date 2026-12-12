@@ -23,6 +23,10 @@ class Alert:
     programs: str = ""               # comma list of seats.aero sources; empty = all
     hotel_max_nightly: Optional[float] = None  # set to also track hotels at destination
     hotel_min_rating: Optional[float] = 4.0
+    hotel_check_in: str = ""          # defaults to start_date
+    hotel_check_out: str = ""         # defaults to end_date + 1 day
+    hotel_city: str = ""              # defaults to the destination airport's city
+    name: str = ""
     notify_email: bool = True
     notify_sms: bool = False
     notify_push: bool = True

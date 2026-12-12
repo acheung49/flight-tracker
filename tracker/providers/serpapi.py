@@ -12,7 +12,8 @@ TRAVEL_CLASS = {"economy": 1, "premium": 2, "business": 3, "first": 4}
 # Airport code -> city name for hotel searches. Extend as needed.
 CITY = {"SFO": "San Francisco", "SJC": "San Jose", "LAX": "Los Angeles", "JFK": "New York", "EWR": "New York",
         "PVG": "Shanghai", "SHA": "Shanghai", "NRT": "Tokyo", "HND": "Tokyo", "HKG": "Hong Kong",
-        "LHR": "London", "CDG": "Paris", "SIN": "Singapore", "ICN": "Seoul", "TPE": "Taipei"}
+        "DAD": "Da Nang", "SGN": "Ho Chi Minh City", "HAN": "Hanoi", "OAK": "Oakland",
+        "BKK": "Bangkok", "LHR": "London", "CDG": "Paris", "SIN": "Singapore", "ICN": "Seoul", "TPE": "Taipei"}
 
 
 def _days(alert: Alert, limit: int = 7):
@@ -54,14 +55,20 @@ def find_cash_deals(alert: Alert) -> list[Deal]:
     return deals
 
 
+def stay_dates(alert: Alert) -> tuple[str, str]:
+    check_in = alert.hotel_check_in or alert.start_date
+    check_out = alert.hotel_check_out or (date.fromisoformat(alert.end_date) + timedelta(days=1)).isoformat()
+    return check_in, check_out
+
+
 def find_hotel_deals(alert: Alert) -> list[Deal]:
     if not config.SERPAPI_API_KEY:
         from .mock import mock_hotel_deals
         return mock_hotel_deals(alert)
     code = alert.destination.split(",")[0].strip().upper()
-    check_in = alert.start_date
-    check_out = (date.fromisoformat(alert.end_date) + timedelta(days=1)).isoformat()
-    params = {"engine": "google_hotels", "q": f"hotels in {CITY.get(code, code)}", "check_in_date": check_in,
+    check_in, check_out = stay_dates(alert)
+    city = alert.hotel_city or CITY.get(code, code)
+    params = {"engine": "google_hotels", "q": f"hotels in {city}", "check_in_date": check_in,
               "check_out_date": check_out, "adults": alert.travelers, "currency": config.CURRENCY,
               "sort_by": 3, "hl": "en", "api_key": config.SERPAPI_API_KEY}
     if alert.hotel_max_nightly:

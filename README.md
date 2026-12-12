@@ -6,7 +6,7 @@ Replaces a paid award-alert subscription.
 ## Filters per alert
 Origin/destination (multiple airports), date range, minimum cabin, travelers, max stops,
 **min % of trip in business or higher**, **max fees**, **max points**, airlines, loyalty programs,
-hotel nightly budget and minimum rating. Notifications by email, phone push (ntfy) and SMS (Twilio).
+hotel nightly budget, minimum rating, city and its own check-in/check-out dates. Notifications by email, phone push (ntfy) and SMS (Twilio).
 
 ## Data sources
 | What | Source | Cost |
@@ -30,7 +30,9 @@ pip install -r requirements.txt
 cp .env.example .env        # add keys when you have them
 uvicorn tracker.app:app --port 8000
 ```
-Open http://localhost:8000. The app re-checks every alert every `CHECK_INTERVAL_MINUTES` while it runs.
+Open http://localhost:8000.
+
+To preload the June 2027 wedding trip (Bay Area → Shanghai, Shanghai → Da Nang, Vietnam → Bay Area, plus hotels in Shanghai and Da Nang): `python -m tracker.seed`, or edit `tracker/seed.py` first. The app re-checks every alert every `CHECK_INTERVAL_MINUTES` while it runs.
 To check from cron instead: `python -m tracker.runner` (once) or `python -m tracker.runner --loop`.
 
 Tests: `python -m pytest -q`

@@ -68,13 +68,15 @@ def save_alert(
     travelers: int = Form(1), max_stops: str = Form("1"), min_premium_pct: int = Form(75),
     max_fees: str = Form(""), max_points: str = Form(""), airlines: str = Form(""), programs: str = Form(""),
     hotel_max_nightly: str = Form(""), hotel_min_rating: str = Form("4.0"),
+    hotel_check_in: str = Form(""), hotel_check_out: str = Form(""), hotel_city: str = Form(""), name: str = Form(""),
     notify_email: bool = Form(False), notify_sms: bool = Form(False), notify_push: bool = Form(False),
 ):
     a = Alert(origin=origin.upper().strip(), destination=destination.upper().strip(), start_date=start_date,
               end_date=end_date, kind=kind, cabin=cabin, travelers=travelers, max_stops=_opt_int(max_stops),
               min_premium_pct=min_premium_pct, max_fees=_opt_float(max_fees), max_points=_opt_int(max_points),
               airlines=airlines.upper(), programs=programs.lower(), hotel_max_nightly=_opt_float(hotel_max_nightly),
-              hotel_min_rating=_opt_float(hotel_min_rating), notify_email=notify_email, notify_sms=notify_sms,
+              hotel_min_rating=_opt_float(hotel_min_rating), hotel_check_in=hotel_check_in,
+              hotel_check_out=hotel_check_out, hotel_city=hotel_city.strip(), name=name.strip(), notify_email=notify_email, notify_sms=notify_sms,
               notify_push=notify_push, id=_opt_int(id))
     aid = db.save_alert(a)
     a.id = aid

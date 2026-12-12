@@ -2,10 +2,10 @@
 {% if sample_mode %}<p class="note">Some API keys aren't set, so those sources show <b>sample data</b>. Add keys to <code>.env</code> to see real results.</p>{% endif %}
 {% if not alerts %}<p>No alerts yet. <a href="/alerts/new">Create one</a>.</p>{% endif %}
 {% for a, last in alerts %}
-<div class="card"><div class="head {{ 'cash' if a.kind=='cash' }}">{{ 'Flight Alert · Points' if a.kind=='award' else 'Flight Alert · Cash' }}<span>✈</span></div>
+<div class="card"><div class="head {{ 'cash' if a.kind=='cash' }}">{{ a.name or ('Flight Alert · Points' if a.kind=='award' else 'Flight Alert · Cash') }}<span>✈</span></div>
 <div class="body">
  <div class="route"><div><span class="lbl">Origin</span>{{ a.origin }}</div><div style="text-align:right"><span class="lbl">Destination</span>{{ a.destination }}</div></div>
- <p><b>{{ a.start_date }} – {{ a.end_date }}</b></p>
+ <p><b>{{ a.start_date }} – {{ a.end_date }}</b> <span class="muted">· {{ 'points' if a.kind=='award' else 'cash fare' }}</span></p>
  <div class="chips">
   <div class="chip">{{ a.cabin|title }}{{ '/First' if a.cabin=='business' }}</div><div class="chip">Travelers ({{ a.travelers }})</div>
   <div class="chip on">{{ 'Any stops' if a.max_stops is none else ('Nonstop' if a.max_stops==0 else a.max_stops ~ ' stop or fewer') }}</div>
@@ -14,7 +14,7 @@
   {% if a.kind=='award' %}<div class="chip on">★ Premium ({{ a.min_premium_pct }}%)</div>{% endif %}
   <div class="chip on">{{ 'Max fees' if a.kind=='award' else 'Max fare' }} ({{ '$%d'|format(a.max_fees) if a.max_fees is not none else 'any' }})</div>
   {% if a.kind=='award' %}<div class="chip on">Max points ({{ '{:,}'.format(a.max_points) if a.max_points else 'any' }})</div>{% endif %}
-  {% if a.hotel_max_nightly %}<div class="chip on">Hotels ≤ ${{ a.hotel_max_nightly|int }}/night</div>{% endif %}
+  {% if a.hotel_max_nightly %}<div class="chip on">Hotels ≤ ${{ a.hotel_max_nightly|int }}/night{% if a.hotel_check_in %} · {{ a.hotel_check_in[5:] }} to {{ a.hotel_check_out[5:] }}{% endif %}</div>{% endif %}
  </div>
  <p class="muted">Notify: {{ ['email' if a.notify_email, 'push' if a.notify_push, 'SMS' if a.notify_sms]|select|join(', ') or 'off' }} · Last checked {{ last or 'never' }} UTC</p>
  <div class="row">

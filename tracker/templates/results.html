@@ -12,7 +12,7 @@
  <td>{{ d.stops }}</td><td>{{ '%.0f'|format(d.premium_pct) ~ '%' if d.premium_pct is not none else '—' }}</td>
  <td><a class="btn" href="/deals/{{ id }}">Review</a>{% if d.extra.sample %}<br><span class="muted">sample</span>{% endif %}</td></tr>{% endfor %}
 </table>{% endif %}
-{% if a.hotel_max_nightly %}<h3>Hotels at {{ a.destination }} ({{ hotels|length }})</h3>
+{% if a.hotel_max_nightly %}<h3>Hotels in {{ a.hotel_city or a.destination }} ({{ hotels|length }}){% if a.hotel_check_in %} <span class="muted">{{ a.hotel_check_in }} to {{ a.hotel_check_out }}</span>{% endif %}</h3>
 <table><tr><th>Hotel</th><th>Per night</th><th>Rating</th><th></th></tr>
 {% for id, d, first in hotels %}<tr><td>{{ d.title }}</td><td class="price">${{ '%.0f'|format(d.price_cash) }}</td><td>{{ d.extra.rating }}</td><td><a class="btn" href="{{ d.booking_url }}" target="_blank" rel="noopener">Open</a></td></tr>{% endfor %}
 </table>{% endif %}

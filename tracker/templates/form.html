@@ -3,6 +3,7 @@
 <div class="card"><div class="body">
 <form class="grid" method="post" action="/alerts">
  <input type="hidden" name="id" value="{{ a.id if a else '' }}">
+ <div class="full"><label>Name (optional)</label><input name="name" placeholder="Wedding trip: SFO → Shanghai" value="{{ a.name if a }}"></div>
  <div class="full"><label>Type</label><select name="kind">
    <option value="award" {{ 'selected' if not a or a.kind=='award' }}>Points / award (seats.aero)</option>
    <option value="cash" {{ 'selected' if a and a.kind=='cash' }}>Cash fare (Google Flights)</option></select></div>
@@ -20,6 +21,9 @@
  <div><label>Programs (blank = all)</label><input name="programs" placeholder="aeroplan,alaska,united" value="{{ a.programs if a }}"></div>
  <div><label>Hotel max per night, USD (blank = skip hotels)</label><input type="number" name="hotel_max_nightly" value="{{ (a.hotel_max_nightly|int if a.hotel_max_nightly else '') if a }}"></div>
  <div><label>Hotel min rating</label><input type="number" step="0.1" min="0" max="5" name="hotel_min_rating" value="{{ a.hotel_min_rating if a and a.hotel_min_rating else 4.0 }}"></div>
+ <div><label>Hotel check-in (blank = first flight date)</label><input type="date" name="hotel_check_in" value="{{ a.hotel_check_in if a }}"></div>
+ <div><label>Hotel check-out</label><input type="date" name="hotel_check_out" value="{{ a.hotel_check_out if a }}"></div>
+ <div class="full"><label>Hotel city (blank = destination airport's city)</label><input name="hotel_city" placeholder="Da Nang" value="{{ a.hotel_city if a }}"></div>
  <div class="full row">
   <label><input type="checkbox" name="notify_email" value="true" {{ 'checked' if not a or a.notify_email }}> Email</label>
   <label><input type="checkbox" name="notify_push" value="true" {{ 'checked' if not a or a.notify_push }}> Phone push</label>
