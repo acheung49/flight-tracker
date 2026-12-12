@@ -46,6 +46,10 @@ def send(alert: Alert, new: list[tuple[int, Deal]], to_email: str = "", is_admin
                             "Click": f"{config.BASE_URL}/deals/{best_id}", "Tags": "airplane"}, timeout=20)
         sent.append("push")
 
+    if is_admin and config.DISCORD_WEBHOOK_URL:
+        send_discord(alert, new)
+        sent.append("discord")
+
     if is_admin and alert.notify_sms and config.TWILIO_SID and config.NOTIFY_SMS_TO:
         best_id, best = new[0]
         text = f"{subject}\nBest: {describe(best)}\n{config.BASE_URL}/deals/{best_id}"
@@ -54,3 +58,32 @@ def send(alert: Alert, new: list[tuple[int, Deal]], to_email: str = "", is_admin
                    auth=(config.TWILIO_SID, config.TWILIO_TOKEN), timeout=20)
         sent.append("sms")
     return sent
+
+
+def send_discord(alert: Alert, new: list[tuple[int, Deal]]):
+    """Post new deals to a Discord channel via its webhook (one embed per deal, max 10)."""
+    embeds = []
+    for i, d in new[:10]:
+        if d.kind == "award":
+            price = f"**{d.price_points:,} pts** + ${d.price_cash or 0:,.0f}"
+        elif d.kind == "hotel":
+            price = f"**${d.price_cash:,.0f}**/night"
+        else:
+            price = f"**${d.price_cash:,.0f}**"
+        bits = [price, d.date]
+        if d.kind != "hotel":
+            bits.append("Nonstop" if d.stops == 0 else f"{d.stops} stop{'s' if d.stops > 1 else ''}")
+            if d.premium_pct is not None and d.kind == "award":
+                bits.append(f"{d.premium_pct:.0f}% {d.cabin}")
+            if d.seats_left:
+                bits.append(f"{d.seats_left} seat{'s' if d.seats_left > 1 else ''} left")
+        embeds.append({
+            "title": d.title[:250], "url": f"{config.BASE_URL}/deals/{i}",
+            "description": " · ".join(bits) + (f"\nvia {', '.join(d.carriers)}" if d.carriers else ""),
+            "color": 0x2F5BEA if d.kind == "award" else (0x13845B if d.kind == "cash" else 0xFF7A59),
+        })
+    content = f"✈️ {len(new)} new deal{'s' if len(new) != 1 else ''}: **{alert.name or (alert.origin + ' → ' + alert.destination)}**"
+    if len(new) > 10:
+        content += f" (showing 10, see the app for all)"
+    httpx.post(config.DISCORD_WEBHOOK_URL, json={"username": "Flight Tracker", "content": content,
+               "embeds": embeds, "allowed_mentions": {"parse": []}}, timeout=20).raise_for_status()

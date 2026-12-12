@@ -164,3 +164,21 @@ def test_code_guessing_locked_after_5_tries(capsys):
 def test_privacy_page_is_public():
     r = TestClient(app).get("/privacy", follow_redirects=False)
     assert r.status_code == 200 and "Privacy policy" in r.text
+
+
+def test_discord_webhook(monkeypatch):
+    from tracker import notify
+    from tracker.models import Alert, Deal
+    sent = {}
+    class R:
+        def raise_for_status(self): return self
+    monkeypatch.setattr(config, "DISCORD_WEBHOOK_URL", "https://discord.example/webhook")
+    monkeypatch.setattr(notify.httpx, "post", lambda url, json=None, **k: sent.update(url=url, body=json) or R())
+    a = Alert(origin="SFO", destination="PVG", start_date="2027-06-03", end_date="2027-06-05", name="Trip")
+    d = Deal(kind="award", key="k", title="SFO → PVG · united · Business", date="2027-06-03", price_points=88000,
+             price_cash=59, stops=0, carriers=["UA"], premium_pct=100, cabin="business", seats_left=2)
+    assert "discord" in notify.send(a, [(7, d)], to_email="", is_admin=True)
+    e = sent["body"]["embeds"][0]
+    assert "88,000 pts" in e["description"] and e["url"].endswith("/deals/7") and "Trip" in sent["body"]["content"]
+    sent.clear()
+    assert "discord" not in notify.send(a, [(7, d)], to_email="", is_admin=False)  # family alerts don't post to your channel
