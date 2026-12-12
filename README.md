@@ -45,13 +45,21 @@ for install, settings, sharing through Cloudflared, updates and backups.
 
 Fly.io works too: see `fly.toml`.
 
-## Run it on your Mac
+## Run it on your own computer (for testing)
 ```bash
 git clone <this repo> && cd flight-tracker
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r flight_tracker/requirements.txt pytest
 cp .env.example flight_tracker/.env   # add keys when you have them
 cd flight_tracker && uvicorn tracker.app:app --port 8000
+```
+On Windows (PowerShell), after installing Python from python.org:
+```powershell
+git clone <this repo>; cd flight-tracker
+py -m venv .venv; .venv\Scripts\Activate.ps1
+pip install -r flight_tracker\requirements.txt pytest
+copy .env.example flight_tracker\.env
+cd flight_tracker; uvicorn tracker.app:app --port 8000
 ```
 Open http://localhost:8000. Put your email in `ADMIN_EMAILS` in `.env`; without email settings the sign-in link is shown on screen.
 
