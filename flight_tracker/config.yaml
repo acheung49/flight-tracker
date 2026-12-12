@@ -1,5 +1,5 @@
 name: Flight Tracker
-version: "0.3.0"
+version: "0.3.1"
 slug: flight_tracker
 description: Alerts for business-class award seats, cheap fares and hotel deals, for you and invited family.
 url: https://github.com/acheung49/flight-tracker
@@ -25,6 +25,7 @@ options:
   smtp_user: ""
   smtp_password: ""
   check_interval_minutes: 60
+  serpapi_check_hours: 24
 schema:
   tracker_base_url: url
   admin_emails: str
@@ -36,3 +37,4 @@ schema:
   google_client_secret: password?
   ntfy_topic: str?
   check_interval_minutes: int(0,1440)
+  serpapi_check_hours: int(1,168)

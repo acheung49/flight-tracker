@@ -311,7 +311,7 @@ async def save_alert(request: Request):
         notify_push=f.get("notify_push") == "true", notify_sms=f.get("notify_sms") == "true",
     )
     a.id = db.save_alert(a)
-    runner.check(a)
+    runner.check(a, force=True)
     return RedirectResponse(f"/alerts/{a.id}", status_code=303)
 
 
@@ -325,7 +325,7 @@ def delete_alert(request: Request, alert_id: int):
 @app.post("/alerts/{alert_id}/check")
 def search_again(request: Request, alert_id: int):
     a = own_alert(me(request), alert_id)
-    runner.check(a)
+    runner.check(a, force=True)
     return RedirectResponse(f"/alerts/{alert_id}", status_code=303)
 
 

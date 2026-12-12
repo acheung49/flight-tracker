@@ -35,6 +35,8 @@ def conn() -> sqlite3.Connection:
         cols = {r["name"] for r in c.execute("PRAGMA table_info(alerts)")}
         if "user_id" not in cols:  # upgrade a database from the single-user version
             c.execute("ALTER TABLE alerts ADD COLUMN user_id INTEGER")
+        if "last_serpapi" not in cols:
+            c.execute("ALTER TABLE alerts ADD COLUMN last_serpapi TEXT")
         cols = {r["name"] for r in c.execute("PRAGMA table_info(approvals)")}
         if "user_id" not in cols:
             c.execute("ALTER TABLE approvals ADD COLUMN user_id INTEGER")
@@ -90,6 +92,19 @@ def delete_alert(alert_id: int):
         c.execute("DELETE FROM deals WHERE alert_id=?", (alert_id,))
 
 
+def serpapi_due(alert_id: int, hours: float) -> bool:
+    with conn() as c:
+        row = c.execute("SELECT last_serpapi FROM alerts WHERE id=?", (alert_id,)).fetchone()
+        if not row or not row["last_serpapi"]:
+            return True
+        return c.execute("SELECT ? <= datetime('now', ?)", (row["last_serpapi"], f"-{int(hours * 60)} minutes")).fetchone()[0] == 1
+
+
+def mark_serpapi(alert_id: int):
+    with conn() as c:
+        c.execute("UPDATE alerts SET last_serpapi=? WHERE id=?", (now(), alert_id))
+
+
 def mark_checked(alert_id: int):
     with conn() as c:
         c.execute("UPDATE alerts SET last_checked=? WHERE id=?", (now(), alert_id))
@@ -116,7 +131,7 @@ def mark_notified(ids: list[int]):
         c.executemany("UPDATE deals SET notified=1 WHERE id=?", [(i,) for i in ids])
 
 
-def deals_for(alert_id: int, fresh_hours: int = 24) -> list[tuple[int, Deal, str]]:
+def deals_for(alert_id: int, fresh_hours: int = 50) -> list[tuple[int, Deal, str]]:
     """Deals seen in the latest checks (stale ones have likely disappeared)."""
     with conn() as c:
         rows = c.execute("SELECT * FROM deals WHERE alert_id=? AND last_seen >= datetime('now', ?) ",

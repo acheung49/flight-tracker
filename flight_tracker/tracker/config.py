@@ -33,6 +33,9 @@ SEATS_AERO_TAX_DIVISOR = float(os.getenv("SEATS_AERO_TAX_DIVISOR", "100"))
 DB_PATH = os.getenv("TRACKER_DB", str(Path(__file__).resolve().parent.parent / "tracker.db"))
 BASE_URL = os.getenv("TRACKER_BASE_URL", "http://localhost:8000")
 CHECK_INTERVAL_MINUTES = int(os.getenv("CHECK_INTERVAL_MINUTES", "60"))
+# Cash fares and hotels (SerpApi) are paid per search, so check them less often than award seats.
+# 24 = once a day per alert, which keeps a few alerts inside SerpApi's free 250 searches/month.
+SERPAPI_CHECK_HOURS = float(os.getenv("SERPAPI_CHECK_HOURS", "24"))
 CURRENCY = os.getenv("CURRENCY", "USD")
 
 # Notifications (all optional)

@@ -12,21 +12,29 @@ from .providers import seats_aero, serpapi
 log = logging.getLogger("tracker")
 
 
-def check(alert: Alert) -> dict:
+def check(alert: Alert, force: bool = False) -> dict:
+    """force=True is a person pressing "Search again": it ignores the SerpApi daily limit."""
     found: list[Deal] = []
     errors = []
+    uses_serpapi = alert.kind == "cash" or bool(alert.hotel_max_nightly)
+    serp_ok = force or db.serpapi_due(alert.id, config.SERPAPI_CHECK_HOURS)
     try:
-        found += seats_aero.find_deals(alert) if alert.kind == "award" else serpapi.find_cash_deals(alert)
+        if alert.kind == "award":
+            found += seats_aero.find_deals(alert)
+        elif serp_ok:
+            found += serpapi.find_cash_deals(alert)
     except Exception as e:  # keep going so hotels / other alerts still run
         errors.append(f"flights: {e}")
     matches = filters.apply(alert, found)
-    if alert.hotel_max_nightly:
+    if alert.hotel_max_nightly and serp_ok:
         try:
             matches += filters.apply(alert, serpapi.find_hotel_deals(alert))
         except Exception as e:
             errors.append(f"hotels: {e}")
     new = db.upsert_deals(alert.id, matches)
     db.mark_checked(alert.id)
+    if uses_serpapi and serp_ok:
+        db.mark_serpapi(alert.id)
     channels = []
     if new:
         try:

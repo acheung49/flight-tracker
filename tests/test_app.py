@@ -117,3 +117,20 @@ def test_load_trip_button_admin_only():
     assert client_for("kid@example.com").post("/people/load-trip").status_code == 404
     owner.post("/people/load-trip")
     assert "Wedding trip 1/3" in owner.get("/").text
+
+
+def test_serpapi_checked_once_a_day_unless_forced(monkeypatch):
+    from tracker import runner
+    from tracker.providers import serpapi
+    calls = []
+    monkeypatch.setattr(serpapi, "find_cash_deals", lambda a: calls.append("cash") or [])
+    monkeypatch.setattr(serpapi, "find_hotel_deals", lambda a: calls.append("hotel") or [])
+    owner = db.user_by_email("owner@example.com")
+    from tracker.models import Alert
+    a = Alert(origin="PVG", destination="DAD", start_date="2027-06-09", end_date="2027-06-11", kind="cash",
+              cabin="economy", max_fees=350, max_points=None, hotel_max_nightly=200, user_id=owner["id"])
+    a.id = db.save_alert(a)
+    runner.check(a); runner.check(a); runner.check(a)
+    assert calls == ["cash", "hotel"]          # scheduled checks: once per day
+    runner.check(a, force=True)
+    assert calls == ["cash", "hotel", "cash", "hotel"]  # "Search again" always runs
