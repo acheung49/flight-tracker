@@ -16,7 +16,7 @@ Your repo is private, so Home Assistant can't fetch it from the App store by URL
    Fine-grained tokens > Generate. Repository access: only `flight-tracker`. Permissions: Contents, read-only.
 3. In the terminal run (paste your token in place of `TOKEN`):
    ```
-   cd /addons && git clone https://TOKEN@github.com/acheung49/flight-tracker.git
+   cd /local_apps && git clone https://TOKEN@github.com/acheung49/flight-tracker.git
    ```
 4. Settings > Apps > App store > ⋮ (top right) > **Check for updates**. **Flight Tracker** appears under
    **Local apps**. Open it and click **Install**.
@@ -63,14 +63,14 @@ For "Continue with Google", use redirect URI `https://flights.yourdomain.com/aut
 
 ## 5. Updates
 ```
-cd /addons/flight-tracker && git pull
+cd /local_apps/flight-tracker && git pull
 ```
 Then on the app's page click **Rebuild** (or **Update** when the version number changed).
 
 ## 6. Backups
 - Everything the app stores (accounts, alerts, deals, its signing key) is in its data folder, which Home Assistant
   includes when you back up the **Flight Tracker** app (full backups include it automatically).
-- The code itself lives on GitHub. Known Home Assistant issue: restoring a backup doesn't bring back the `/addons`
+- The code itself lives on GitHub. Known Home Assistant issue: restoring a backup doesn't bring back the `/local_apps`
   folder for local apps. After a restore, re-run the `git clone` from step 1, then restore the app.
 
 ## Things to know
