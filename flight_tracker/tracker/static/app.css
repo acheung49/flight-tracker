@@ -203,3 +203,4 @@ a.card.group-row:hover{transform:translateY(-1px)}
 .pbanner.warn{background:var(--warn-soft);border-bottom:1px solid var(--warn-line)}
 .card.predict.missed .body{opacity:.75}
 .pfor{display:block;font-size:13px;font-weight:600;color:var(--ink-2);text-decoration:none;margin-bottom:4px}
+.spark{width:100%;height:140px;display:block;margin-top:12px;background:linear-gradient(var(--line) 1px,transparent 1px) 0 0/100% 35px}

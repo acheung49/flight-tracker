@@ -70,6 +70,16 @@ def record(alert: Alert, current: float | None, insights: list[tuple[str, dict]]
         for day, data in insights or []:
             c.execute("INSERT OR REPLACE INTO price_insights(alert_id, day, data, fetched_at) VALUES(?,?,?,?)",
                       (alert.id, day, json.dumps(data), db.now()))
+            # Google's ~60 days of price history for this date: backfill the route's history (once per day)
+            for point in data.get("price_history") or []:
+                try:
+                    seen_on, price = date.fromtimestamp(int(point[0])).isoformat(), float(point[1])
+                except (TypeError, ValueError, IndexError, OSError):
+                    continue
+                if not c.execute("SELECT 1 FROM route_prices WHERE route=? AND observed_on=? AND travel_date=?",
+                                 (route_key(alert), seen_on, day)).fetchone():
+                    c.execute("INSERT INTO route_prices(route, observed_on, travel_date, value) VALUES(?,?,?,?)",
+                              (route_key(alert), seen_on, day, price))
 
 
 def history(alert_id: int, days: int = 120) -> list[tuple[str, float]]:
@@ -94,6 +104,33 @@ def last_year(alert: Alert, today: date) -> list[tuple[int, float]]:
         rows = c.execute("SELECT observed_on, travel_date, value FROM route_prices WHERE route=? AND travel_date BETWEEN ? AND ?",
                          (route_key(alert), lo, hi)).fetchall()
     return [((date.fromisoformat(r["travel_date"]) - date.fromisoformat(r["observed_on"])).days, r["value"]) for r in rows]
+
+
+def chart(alert: Alert, width: int = 640, height: int = 160) -> dict | None:
+    """Daily lowest price seen for this route (ours plus Google's history), as an SVG polyline.
+    Regular alerts use their own travel dates; history watches use every rolling date."""
+    with db.conn() as c:
+        if alert.history_watch:
+            rows = c.execute("SELECT observed_on, MIN(value) v FROM route_prices WHERE route=? GROUP BY observed_on ORDER BY observed_on",
+                             (route_key(alert),)).fetchall()
+        else:
+            rows = c.execute("""SELECT observed_on, MIN(value) v FROM route_prices WHERE route=? AND travel_date BETWEEN ? AND ?
+                                GROUP BY observed_on ORDER BY observed_on""",
+                             (route_key(alert), alert.start_date, alert.end_date)).fetchall()
+    pts = [(date.fromisoformat(r["observed_on"]), r["v"]) for r in rows]
+    if len(pts) < 2:
+        return None
+    d0, d1 = pts[0][0], pts[-1][0]
+    span = max((d1 - d0).days, 1)
+    lo, hi = min(v for _, v in pts), max(v for _, v in pts)
+    pad = (hi - lo) * 0.1 or hi * 0.05 or 1
+    lo2, hi2 = lo - pad, hi + pad
+    xy = [(round((d - d0).days / span * width, 1), round(height - (v - lo2) / (hi2 - lo2) * height, 1)) for d, v in pts]
+    unit = unit_for(alert)
+    low_d, low_v = min(pts, key=lambda p: p[1])
+    return {"points": " ".join(f"{x},{y}" for x, y in xy), "width": width, "height": height,
+            "first": d0.isoformat(), "last": d1.isoformat(), "low": fmt(low_v, unit), "low_on": low_d.isoformat(),
+            "high": fmt(hi, unit), "now": fmt(pts[-1][1], unit), "days": (d1 - d0).days, "count": len(pts)}
 
 
 def news_query(alert: Alert) -> str:

@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS price_history (id INTEGER PRIMARY KEY, alert_id INTEG
 CREATE TABLE IF NOT EXISTS price_insights (alert_id INTEGER, day TEXT, data TEXT, fetched_at TEXT, PRIMARY KEY (alert_id, day));
 CREATE TABLE IF NOT EXISTS route_prices (route TEXT, observed_on TEXT, travel_date TEXT, value REAL);
 CREATE INDEX IF NOT EXISTS route_prices_route ON route_prices(route, travel_date);
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS news_cache (query TEXT PRIMARY KEY, fetched_at TEXT, data TEXT);
 CREATE TABLE IF NOT EXISTS predictions (
   id INTEGER PRIMARY KEY, alert_id INTEGER, created_at TEXT, window_end TEXT, unit TEXT, baseline REAL, target REAL,
@@ -343,3 +344,14 @@ def approvals_for_deal(deal_id: int):
         return c.execute("""SELECT a.*, u.name, u.email FROM approvals a LEFT JOIN users u ON u.id=a.user_id
                             WHERE a.id IN (SELECT MAX(id) FROM approvals WHERE deal_id=? GROUP BY user_id)
                             ORDER BY a.id""", (deal_id,)).fetchall()
+
+
+def get_setting(key: str) -> str | None:
+    with conn() as c:
+        row = c.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+        return row["value"] if row else None
+
+
+def set_setting(key: str, value: str):
+    with conn() as c:
+        c.execute("INSERT OR REPLACE INTO settings(key, value) VALUES(?,?)", (key, value))

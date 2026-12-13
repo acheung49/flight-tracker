@@ -132,3 +132,37 @@ def test_route_history_survives_alert_and_dedupes_per_day():
     b = cash_alert("2027-06-09")
     rows = predict.last_year(b, date(2027, 3, 1))
     assert sorted(v for _, v in rows) == [400, 450]
+
+
+def test_route_history_watches(monkeypatch):
+    import time
+    from tracker import notify, runner, seed
+    from tracker.providers import serpapi
+    calls, sent = [], []
+    now = int(time.time())
+
+    def fake_cash(a, insights=None):
+        calls.append((a.start_date, a.end_date))
+        insights.append((a.start_date, {"typical_price_range": [500, 700], "price_level": "typical",
+                                        "price_history": [[now - 86400 * i, 600 + i] for i in range(60)]}))
+        return []
+    monkeypatch.setattr(serpapi, "find_cash_deals", fake_cash)
+    monkeypatch.setattr(notify, "send", lambda *a, **k: sent.append(a))
+    monkeypatch.setattr(notify, "send_prediction", lambda *a, **k: sent.append(a))
+    # added once at startup for the owner (who has signed in before), never twice
+    test_app.client_for("owner@example.com")
+    seed.auto_watches(); seed.auto_watches()
+    owner = db.user_by_email("owner@example.com")
+    watches = [a for a, _ in db.list_alerts(owner["id"]) if a.history_watch]
+    assert len(watches) == 4 and {a.destination for a in watches} == {"HND,NRT", "KIX"}
+    tokyo = [a for a in watches if a.kind == "cash" and a.destination == "HND,NRT"][0]
+    runner.check(tokyo); runner.check(tokyo)
+    assert len(calls) == 1 and calls[0][0] == calls[0][1]          # one search, one rolling date, weekly
+    d = date.fromisoformat(calls[0][0])
+    assert d.weekday() == 2 and 56 <= (d - date.today()).days <= 62
+    # Google's 60 days of history went into the route's history, so it's there next year
+    with db.conn() as c:
+        n = c.execute("SELECT COUNT(*) FROM route_prices WHERE route=?", (predict.route_key(tokyo),)).fetchone()[0]
+    assert n >= 60 and not sent
+    page = test_app.client_for("owner@example.com").get(f"/alerts/{tokyo.id}").text
+    assert "Price history" in page and "<polyline" in page and "Route history" in test_app.client_for("owner@example.com").get("/").text

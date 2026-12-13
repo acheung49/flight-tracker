@@ -59,4 +59,14 @@
 {% endfor %}
 </div>
 {% endif %}
+
+{% if watches %}
+<div class="section-title"><h2>Route history</h2><span class="muted">Collecting prices for future predictions</span></div>
+<div class="card"><div class="body" style="padding-top:6px;padding-bottom:6px"><table>
+{% for a, last in watches %}<tr>
+ <td><a href="/alerts/{{ a.id }}" style="font-weight:700;color:var(--ink);text-decoration:none">{{ a.name or (a.origin ~ ' → ' ~ a.destination) }}</a>
+  <div class="muted small">{{ 'Checked daily, 1 to 3 months out' if a.kind == 'award' else 'Checked weekly, about 8 weeks out' }}{% if last %} · last {{ last[:10]|nice_date }}{% endif %}</div></td>
+ <td style="text-align:right;white-space:nowrap">{% if can_change.get(a.id, true) %}<form method="post" action="/alerts/{{ a.id }}/delete" class="inline" onsubmit="return confirm('Stop collecting prices for this route?')"><button class="icon-btn">Stop</button></form>{% endif %}</td>
+</tr>{% endfor %}</table></div></div>
+{% endif %}
 {% endblock %}

@@ -31,6 +31,7 @@ class Alert:
     notify_sms: bool = False
     notify_push: bool = True
     active: bool = True
+    history_watch: bool = False       # just collect prices for a route (rolling dates, no deal emails)
     id: Optional[int] = None
     user_id: Optional[int] = None
     group_id: Optional[int] = None

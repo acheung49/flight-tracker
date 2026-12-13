@@ -78,6 +78,11 @@ async def lifespan(_):
         raise RuntimeError("Set SECRET_KEY to a long random value before running on the internet.")
     for email in config.ADMIN_EMAILS:  # make sure the owner can always sign in
         db.add_invite(email, None)
+    try:
+        from . import seed
+        seed.auto_watches()
+    except Exception as e:
+        print("route watches not added:", e)
     if config.CHECK_INTERVAL_MINUTES > 0:
         threading.Thread(target=_poller, daemon=True).start()
     yield
@@ -307,6 +312,17 @@ def load_trip(request: Request):
     return RedirectResponse("/", status_code=303)
 
 
+@app.post("/people/load-watches")
+def load_watches(request: Request):
+    """Admin shortcut: add the Japan route history watches from seed.py to your own account."""
+    user = me(request)
+    if not user["is_admin"]:
+        raise HTTPException(404)
+    from . import seed
+    seed.add_watches(user["email"])
+    return RedirectResponse("/", status_code=303)
+
+
 # ---- trip groups --------------------------------------------------------------
 
 @app.get("/groups", response_class=HTMLResponse)
@@ -395,12 +411,15 @@ def delete_group(request: Request, group_id: int):
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request):
     user = me(request)
-    alerts = db.list_alerts(user["id"])
+    everything = db.list_alerts(user["id"])
+    alerts = [(a, last) for a, last in everything if not a.history_watch]
+    watches = [(a, last) for a, last in everything if a.history_watch]
     best = {a.id: best_deal(db.deals_for(a.id), a.kind) for a, _ in alerts}
     groups = {g["id"]: g for g in db.groups_for(user["email"])}
-    return page(request, "index.html", {"groups": groups, "can_change": {a.id: can_change(user, a) for a, _ in alerts},
+    return page(request, "index.html", {"groups": groups, "can_change": {a.id: can_change(user, a) for a, _ in everything},
         "alerts": alerts, "best": best, "airport_options": airports.options(), "today": date.today().isoformat(),
         "predictions": predict.visible([a.id for a, _ in alerts]), "alert_by_id": {a.id: a for a, _ in alerts},
+        "watches": watches,
         "sample_mode": not config.SEATS_AERO_API_KEY or not config.SERPAPI_API_KEY,
     })
 
@@ -481,6 +500,7 @@ async def save_alert(request: Request):
     max_stops = f.get("max_stops", "1")
     a = Alert(
         id=existing.id if existing else None, user_id=existing.user_id if existing else user["id"], group_id=group_id,
+        history_watch=existing.history_watch if existing else False,
         name=f.get("name", "").strip(), kind=kind, cabin=cabin,
         origin=origin, destination=destination, start_date=start, end_date=end,
         travelers=max(1, min(9, _opt_int(f.get("travelers")) or 1)),
@@ -520,13 +540,14 @@ def search_again(request: Request, alert_id: int):
 def alert_results(request: Request, alert_id: int):
     user = me(request)
     a = own_alert(user, alert_id)
-    rows = db.deals_for(alert_id)
+    rows = db.deals_for(alert_id, fresh_hours=24 * 8 if a.history_watch else 50)
     flights = sorted([r for r in rows if r[1].kind != "hotel"],
                      key=lambda r: (r[1].price_points or 0, r[1].price_cash or 0))
     hotels = sorted([r for r in rows if r[1].kind == "hotel"], key=lambda r: r[1].price_cash or 0)
     group = db.get_group(a.group_id) if a.group_id else None
     return page(request, "results.html", {"a": a, "flights": flights, "hotels": hotels, "group": group,
-                                          "editable": can_change(user, a), "predictions": predict.visible([a.id])})
+                                          "editable": can_change(user, a) and not a.history_watch,
+                                          "predictions": predict.visible([a.id]), "chart": predict.chart(a)})
 
 
 @app.get("/deals/{deal_id}", response_class=HTMLResponse)

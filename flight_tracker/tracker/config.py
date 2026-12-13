@@ -63,3 +63,6 @@ SESSION_DAYS = int(os.getenv("SESSION_DAYS", "365"))
 PREDICTION_NEWS = os.getenv("PREDICTION_NEWS", "true").lower() not in ("0", "false", "no")
 PREDICTION_KEEP_DAYS = int(os.getenv("PREDICTION_KEEP_DAYS", "14"))  # how long a finished prediction stays up
 PREDICTION_MARKET_DATA = os.getenv("PREDICTION_MARKET_DATA", "true").lower() not in ("0", "false", "no")  # fuel + DOT fares
+# Route history watches: cash routes use 1 SerpApi search per check (each brings ~60 days of Google's
+# price history), so weekly is plenty. Award watches use seats.aero and run daily.
+WATCH_CASH_DAYS = float(os.getenv("WATCH_CASH_DAYS", "7"))

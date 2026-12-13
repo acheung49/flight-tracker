@@ -6,7 +6,7 @@
    {% if group %}<a class="chip blue groupchip" href="/groups/{{ group.id }}" style="margin-top:6px">👥 Shared with {{ group.name }}</a>{% endif %}
    {% if a.name %}<div style="font-weight:700;color:var(--ink-2);margin-top:2px">{{ a.name }}</div>{% endif %}
    {{ route(a.origin, a.destination) }}
-   <div style="font-weight:600;margin-top:8px">{{ date_range(a.start_date, a.end_date) }} · {{ a.travelers }} traveler{{ 's' if a.travelers > 1 }}</div>
+   <div style="font-weight:600;margin-top:8px">{% if a.history_watch %}Route history · {{ 'checked daily, 1 to 3 months out' if a.kind == 'award' else 'checked weekly, about 8 weeks out' }}{% else %}{{ date_range(a.start_date, a.end_date) }}{% endif %} · {{ a.travelers }} traveler{{ 's' if a.travelers > 1 }}</div>
   </div>
   <div class="row">
    <form method="post" action="/alerts/{{ a.id }}/check" class="inline"><button class="btn">↻ Search again</button></form>
@@ -16,6 +16,14 @@
 </div></div>
 
 {% for p in predictions %}{{ prediction(p) }}{% endfor %}
+
+{% if chart %}<div class="card"><div class="body">
+ <div class="row" style="justify-content:space-between;align-items:baseline"><h3 style="margin:0">Price history</h3>
+  <span class="muted small">{{ chart.first|nice_date }} to {{ chart.last|nice_date }} · lowest {{ chart.low }} ({{ chart.low_on|nice_date }}) · now {{ chart.now }}</span></div>
+ <svg class="spark" viewBox="0 0 {{ chart.width }} {{ chart.height }}" preserveAspectRatio="none" role="img" aria-label="Lowest price per day">
+  <polyline points="{{ chart.points }}" fill="none" stroke="var(--primary)" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>
+ <p class="hint" style="margin:6px 0 0">Lowest price per day for these dates, from Google Flights' recent history plus every search this tracker has run. It keeps growing over time.</p>
+</div></div>{% endif %}
 
 <div class="section-title"><h2>Flights</h2><span class="muted">{{ flights|length }} match{{ 'es' if flights|length != 1 }} · cheapest first</span></div>
 <div class="list">

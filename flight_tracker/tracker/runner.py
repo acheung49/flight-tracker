@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 import logging
 import time
+from dataclasses import replace
+from datetime import date, timedelta
 from . import config, db, filters, notify, predict
 from .models import Alert, Deal
 from .providers import seats_aero, serpapi
@@ -12,8 +14,41 @@ from .providers import seats_aero, serpapi
 log = logging.getLogger("tracker")
 
 
+def watch_dates(alert: Alert, today: date | None = None) -> tuple[str, str]:
+    """Rolling travel dates for a history watch: one date ~8 weeks out (cash), or 1 to 3 months out (award)."""
+    today = today or date.today()
+    if alert.kind == "cash":
+        d = today + timedelta(days=56)
+        d += timedelta(days=(2 - d.weekday()) % 7)  # a Wednesday, so weeks compare like for like
+        return d.isoformat(), d.isoformat()
+    return (today + timedelta(days=30)).isoformat(), (today + timedelta(days=90)).isoformat()
+
+
+def watch(alert: Alert, force: bool = False) -> dict:
+    """Route history watch: collect prices only. No deal emails, no predictions."""
+    due = 24 if alert.kind == "award" else 24 * config.WATCH_CASH_DAYS
+    if not force and not db.serpapi_due(alert.id, due):
+        return {"alert": alert.id, "watch": True, "skipped": True}
+    a = replace(alert)
+    a.start_date, a.end_date = watch_dates(alert)
+    found, insights, errors = [], [], []
+    try:
+        found = seats_aero.find_deals(a) if a.kind == "award" else serpapi.find_cash_deals(a, insights)
+    except Exception as e:
+        errors.append(f"flights: {e}")
+    matches = filters.apply(a, found)
+    db.upsert_deals(alert.id, matches)
+    db.mark_checked(alert.id)
+    if not errors:
+        db.mark_serpapi(alert.id)
+        predict.record(a, predict.lowest(a, found), insights)
+    return {"alert": alert.id, "watch": True, "found": len(found), "matches": len(matches), "errors": errors}
+
+
 def check(alert: Alert, force: bool = False) -> dict:
     """force=True is a person pressing "Search again": it ignores the SerpApi daily limit."""
+    if alert.history_watch:
+        return watch(alert, force)
     found: list[Deal] = []
     insights: list = []
     errors = []

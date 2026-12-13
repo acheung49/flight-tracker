@@ -27,4 +27,10 @@ fuel or news alone; those only raise or lower confidence. There's no free source
 so for international routes the "last year" comparison starts working a year after the tracker starts watching. Each guess has a deadline; afterwards it's marked as came true or didn't pan
 out, stays up for a while, then disappears. No extra paid searches are used.
 
+## Route history
+"Route history" watches only collect prices (no deal emails), so predictions have history to compare against
+next year. Cash watches search one date about 8 weeks out once a week (1 SerpApi search each); every Google
+Flights search also returns about 60 days of that date's price history, which is saved too. Points watches use
+seats.aero once a day. The Bay Area to Tokyo and Osaka watches are added to the owner's account automatically.
+
 Everything is stored in this app's own data folder, so it's included in Home Assistant backups.
