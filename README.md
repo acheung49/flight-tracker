@@ -25,8 +25,7 @@ marked as came true; if the deadline passes first it shows a "didn't pan out" ba
 (default 14) and then retires. See `tracker/predict.py`.
 
 ## More cash-fare sources
-Optional: SearchApi.io (same Google Flights data, used when SerpApi's monthly budget is spent) and Duffel
-(live airline prices, search only: the tracker never creates Duffel orders). Each source has a monthly
+Optional: SearchApi.io (same Google Flights data, used when SerpApi's monthly budget is spent). Each source has a monthly
 search budget in Configuration; usage shows on the People page. Travelpayouts (free) adds cached economy
 prices, marked "cached" and never emailed, mainly to fill route history. See `tracker/providers/cash.py`.
 

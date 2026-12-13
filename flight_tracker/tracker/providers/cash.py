@@ -1,20 +1,18 @@
 """Cash fares from every configured source, within each source's monthly budget.
 
 Google Flights data (with price history) comes from SerpApi first, then SearchApi when SerpApi is
-running low. Duffel adds live airline prices for a few dates on top. Hotels stay on SerpApi.
+running low. Hotels stay on SerpApi.
 With no keys at all, sample data is used."""
 from __future__ import annotations
 from .. import budget, config
 from ..models import Alert, Deal
-from . import duffel, searchapi, serpapi, travelpayouts
+from . import searchapi, serpapi, travelpayouts
 from .serpapi import _days
 
-DUFFEL_DATES = 3  # Duffel checks at most this many dates per alert check
 
 
 def any_key() -> bool:
-    return bool(config.SERPAPI_API_KEY or config.SEARCHAPI_API_KEY or config.DUFFEL_ACCESS_TOKEN
-                or config.TRAVELPAYOUTS_TOKEN)
+    return bool(config.SERPAPI_API_KEY or config.SEARCHAPI_API_KEY or config.TRAVELPAYOUTS_TOKEN)
 
 
 def find_cash_deals(alert: Alert, insights: list | None = None, errors: list | None = None,
@@ -48,14 +46,6 @@ def find_cash_deals(alert: Alert, insights: list | None = None, errors: list | N
             days = days[len(use):] or days  # a nearly-empty budget covers the first dates, the next source the rest
         except Exception as e:
             errors.append(f"{name}: {e}")
-    if config.DUFFEL_ACCESS_TOKEN:
-        dd = _days(alert)[:min(DUFFEL_DATES, budget.remaining("duffel"))]
-        if dd:
-            try:
-                budget.spend("duffel", len(dd))
-                found += duffel.find_cash_deals(alert, dd)
-            except Exception as e:
-                errors.append(f"duffel: {e}")
     return dedupe(found)
 
 

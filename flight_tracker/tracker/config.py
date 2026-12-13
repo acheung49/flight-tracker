@@ -69,9 +69,7 @@ WATCH_CASH_DAYS = float(os.getenv("WATCH_CASH_DAYS", "7"))
 
 # More cash-fare sources and monthly search budgets (the tracker stops using a source when its budget is spent)
 SEARCHAPI_API_KEY = os.getenv("SEARCHAPI_API_KEY", "")
-DUFFEL_ACCESS_TOKEN = os.getenv("DUFFEL_ACCESS_TOKEN", "")   # search only; the tracker never creates Duffel orders
 SERPAPI_MONTHLY = int(os.getenv("SERPAPI_MONTHLY_SEARCHES", "250"))
 SEARCHAPI_MONTHLY = int(os.getenv("SEARCHAPI_MONTHLY_SEARCHES", "100"))
-DUFFEL_MONTHLY = int(os.getenv("DUFFEL_MONTHLY_SEARCHES", "300"))
 TRAVELPAYOUTS_TOKEN = os.getenv("TRAVELPAYOUTS_TOKEN", "")   # free, cached Aviasales prices (economy only)
 TRAVELPAYOUTS_MARKET = os.getenv("TRAVELPAYOUTS_MARKET", "us")

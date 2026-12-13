@@ -10,7 +10,7 @@ import httpx
 from .. import config
 from ..booking import google_flights_link
 from ..models import Alert, Deal, Segment
-from .duffel import place
+from .places import place
 
 BASE = "https://api.travelpayouts.com/aviasales/v3"
 
