@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_macros.html" import route, prediction %}{% block body %}
+{% extends "base.html" %}{% from "_macros.html" import route, prediction, seats %}{% block body %}
 <section class="hero">
  <h1>{% if user.name %}Hi {{ user.name.split(' ')[0] }}, w{% else %}W{% endif %}here to <span>next</span>?</h1>
  <p class="muted" style="font-size:16px;margin:0">Tell us the trip. We'll keep watching and show you when a good deal shows up.</p>
@@ -54,7 +54,7 @@
     {% if a.hotel_max_nightly %}<span class="chip blue">🏨 hotels ≤ ${{ a.hotel_max_nightly|int }}</span>{% endif %}
    </div>
   </div>
-  {% if b %}<a class="best" href="/deals/{{ b[0] }}"><div><div class="lbl">Best right now</div><div class="small">{{ b[1].date|nice_date }} · {{ b[1].carriers|join(', ') }}</div></div>
+  {% if b %}<a class="best" href="/deals/{{ b[0] }}"><div><div class="lbl">Best right now</div><div class="small">{{ b[1].date|nice_date }} · {{ b[1].carriers|join(', ') }}</div>{% if b[1].seats_left %}<div style="margin-top:6px">{{ seats(b[1], a.travelers) }}</div>{% endif %}</div>
    <div class="price">{% if b[1].price_points %}{{ '{:,}'.format(b[1].price_points) }} pts{% else %}${{ '{:,.0f}'.format(b[1].price_cash) }}{% endif %}</div></a>
   {% else %}<div class="best none">{{ 'Nothing matches yet. Still watching.' if last else 'First search starting soon.' }}</div>{% endif %}
   <div class="foot">

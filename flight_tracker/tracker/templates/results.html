@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_macros.html" import route, carrier, price, prediction %}{% block body %}
+{% extends "base.html" %}{% from "_macros.html" import route, carrier, price, prediction, seats %}{% block body %}
 <div class="card"><div class="body">
  <div class="summary">
   <div style="flex:1;min-width:240px">
@@ -37,7 +37,8 @@
    <div class="s">{% if d.segments %}{{ d.date|nice_date }} · {% endif %}{{ d.carriers|join(', ') }}{% if d.program %} · book with {{ d.program|title }}{% endif %}</div>
   </div>
   <div class="meta">{{ 'Nonstop' if d.stops == 0 else d.stops ~ ' stop' ~ ('s' if d.stops > 1 else '') }}{% if d.segments|length > 1 %}<br><span class="muted small">via {{ d.segments[:-1]|map(attribute='destination')|join(', ') }}</span>{% endif %}
-   {% if d.premium_pct is not none and a.kind == 'award' %}<br><span class="muted small">{{ '%.0f'|format(d.premium_pct) }}% {{ d.cabin }}</span>{% endif %}</div>
+   {% if d.premium_pct is not none and a.kind == 'award' %}<br><span class="muted small">{{ '%.0f'|format(d.premium_pct) }}% {{ d.cabin }}</span>{% endif %}
+   {% if d.seats_left %}<br>{{ seats(d, a.travelers) }}{% endif %}</div>
   <div class="price">{{ price(d) }}</div>
  </a>
 {% else %}

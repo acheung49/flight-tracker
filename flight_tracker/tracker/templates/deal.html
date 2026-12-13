@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_macros.html" import carrier %}{% block body %}
+{% extends "base.html" %}{% from "_macros.html" import carrier, seats %}{% block body %}
 <p><a class="icon-btn" href="/alerts/{{ alert_id }}">← Back to results</a></p>
 <div class="card"><div class="body">
  <div class="summary">
@@ -13,7 +13,7 @@
  <div class="chips" style="margin:16px 0 6px">
   {% if d.program %}<span class="chip blue">Book with {{ d.program|title }}</span>{% endif %}
   {% if d.premium_pct is not none %}<span class="chip">{{ '%.0f'|format(d.premium_pct) }}% {{ d.cabin }}</span>{% endif %}
-  {% if d.seats_left %}<span class="chip green">{{ d.seats_left }} seat{{ 's' if d.seats_left > 1 }} left</span>{% endif %}
+  {{ seats(d, travelers, true) }}
   {% if d.extra.sample %}<span class="chip">Sample data</span>{% endif %}
   {% if d.extra.cached %}<span class="chip">Cached price from Travelpayouts: found by other travelers in the last day or two. Check the live price before booking.</span>{% endif %}
  </div>

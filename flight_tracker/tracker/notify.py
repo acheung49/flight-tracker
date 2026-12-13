@@ -7,11 +7,18 @@ from . import config
 from .models import Alert, Deal
 
 
-def describe(d: Deal) -> str:
+def seats_text(d: Deal, travelers: int = 1) -> str:
+    if not d.seats_left:
+        return ""
+    s = f"{d.seats_left} seat{'s' if d.seats_left > 1 else ''} left"
+    return s + (f" (not enough for {travelers})" if d.seats_left < travelers else "")
+
+
+def describe(d: Deal, travelers: int = 1) -> str:
     if d.kind == "award":
         price = f"{d.price_points:,} pts + {d.currency} {d.price_cash or 0:,.0f}"
         more = f"{d.stops} stop(s), {d.premium_pct:.0f}% {d.cabin}" if d.premium_pct is not None else f"{d.stops} stop(s)"
-        seats = f", {d.seats_left} seat(s) left" if d.seats_left else ""
+        seats = f", {seats_text(d, travelers)}" if d.seats_left else ""
         return f"{d.date} {d.title}: {price} ({more}{seats}) via {', '.join(d.carriers)}"
     if d.kind == "hotel":
         return f"{d.title}: {d.currency} {d.price_cash:,.0f}/night, rating {d.extra.get('rating')}"
@@ -74,7 +81,7 @@ def send(alert: Alert, new: list[tuple[int, Deal]], to_email: str | list[str] = 
     subject = f"✈ {len(new)} new deal(s): {alert.name or (alert.origin + ' → ' + alert.destination)}"
     if group_name:
         subject += f" [{group_name}]"
-    lines = [f"• {describe(d)}\n  Review & approve: {config.BASE_URL}/deals/{i}" for i, d in new[:15]]
+    lines = [f"• {describe(d, alert.travelers)}\n  Review & approve: {config.BASE_URL}/deals/{i}" for i, d in new[:15]]
     body = "\n".join(lines) + f"\n\nTurn off deal emails: {config.BASE_URL}/email-settings"
 
     if alert.notify_email and config.SMTP_USER and recipients:
@@ -105,7 +112,7 @@ def send(alert: Alert, new: list[tuple[int, Deal]], to_email: str | list[str] = 
 
 def send_discord(alert: Alert, new: list[tuple[int, Deal]]):
     """Post new deals to a Discord channel via its webhook (one embed per deal, max 10)."""
-    embeds = deal_embeds(new)
+    embeds = deal_embeds(new, alert.travelers)
     content = f"✈️ {len(new)} new deal{'s' if len(new) != 1 else ''}: **{alert.name or (alert.origin + ' → ' + alert.destination)}**"
     if len(new) > 10:
         content += f" (showing 10, see the app for all)"
@@ -113,7 +120,7 @@ def send_discord(alert: Alert, new: list[tuple[int, Deal]]):
                "embeds": embeds, "allowed_mentions": {"parse": []}}, timeout=20).raise_for_status()
 
 
-def deal_embeds(new: list[tuple[int, Deal]]) -> list[dict]:
+def deal_embeds(new: list[tuple[int, Deal]], travelers: int = 1) -> list[dict]:
     embeds = []
     for i, d in new[:10]:
         if d.kind == "award":
@@ -128,7 +135,7 @@ def deal_embeds(new: list[tuple[int, Deal]]) -> list[dict]:
             if d.premium_pct is not None and d.kind == "award":
                 bits.append(f"{d.premium_pct:.0f}% {d.cabin}")
             if d.seats_left:
-                bits.append(f"{d.seats_left} seat{'s' if d.seats_left > 1 else ''} left")
+                bits.append(seats_text(d, travelers))
         embeds.append({
             "title": d.title[:250], "url": f"{config.BASE_URL}/deals/{i}",
             "description": " · ".join(bits) + (f"\nvia {', '.join(d.carriers)}" if d.carriers else ""),

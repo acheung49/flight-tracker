@@ -680,6 +680,7 @@ def deal_page(request: Request, deal_id: int):
     a = db.get_alert(alert_id)
     group = db.get_group(a.group_id) if a and a.group_id else None
     return page(request, "deal.html", {"d": d, "deal_id": deal_id, "alert_id": alert_id, "group": group,
+                                       "travelers": a.travelers if a else 1,
                                        "votes": db.approvals_for_deal(deal_id) if group else []})
 
 

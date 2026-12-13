@@ -39,3 +39,7 @@
  </div>
 </article>
 {%- endmacro %}
+
+{% macro seats(d, travelers=1, explain=false) -%}
+{% if d.kind != 'hotel' %}{% if d.seats_left %}{% if d.seats_left < travelers %}<span class="chip seatsbad" title="Fewer seats than travelers">Only {{ d.seats_left }} seat{{ 's' if d.seats_left > 1 }} left · not enough for {{ travelers }}</span>{% else %}<span class="chip green">💺 {{ d.seats_left }} seat{{ 's' if d.seats_left > 1 }} left</span>{% endif %}{% elif explain %}<span class="chip" title="Google Flights and cached fares don't report how many seats are left">Seats left: not reported{{ ' for cash fares' if d.kind == 'cash' }}</span>{% endif %}{% endif %}
+{%- endmacro %}

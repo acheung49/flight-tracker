@@ -1,5 +1,5 @@
 name: Flight Tracker
-version: "0.15.0"
+version: "0.16.0"
 slug: flight_tracker
 description: Alerts for business-class award seats, cheap fares and hotel deals, for you and invited family.
 url: https://github.com/acheung49/flight-tracker

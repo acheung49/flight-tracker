@@ -447,3 +447,18 @@ def test_clawdbot_searches_any_route_hotels_and_web(monkeypatch):
     # bad input comes back as an error for Claude, not a crash
     assert "error" in chat.search_flights({**flight_args, "origin": "Atlantis"})
     assert "error" in chat.search_hotels({**hotel_args, "check_out": "2027-06-09"})
+
+
+def test_seats_left_shown_everywhere():
+    from tracker import notify
+    from tracker.models import Deal
+    d = Deal(kind="award", key="s1", title="SFO-PVG UA", date="2027-06-03", price_points=80000, price_cash=50,
+             seats_left=1, stops=0)
+    assert notify.seats_text(d, 2) == "1 seat left (not enough for 2)"
+    assert "1 seat left (not enough for 2)" in notify.describe(d, 2)
+    assert "1 seat left" in notify.deal_embeds([(1, d)], 2)[0]["description"]
+    c = client_for("owner@example.com")
+    r = c.post("/alerts", data={**ALERT, "travelers": "2"}, follow_redirects=True)
+    assert "seat" in r.text and "left" in r.text  # sample award deals carry seat counts
+    deal = r.text.split('href="/deals/')[1].split('"')[0]
+    assert "left" in c.get(f"/deals/{deal}").text

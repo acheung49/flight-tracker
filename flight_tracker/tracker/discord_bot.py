@@ -96,7 +96,7 @@ def post_group_deals(group: dict, alert, new: list[tuple[int, Deal]]) -> int:
     sent = 0
     for l in links_for(group["id"]):
         try:
-            post(l["channel_id"], content, deal_embeds(picks))
+            post(l["channel_id"], content, deal_embeds(picks, alert.travelers))
             sent += 1
         except Exception as e:
             print("discord post failed:", l["channel_id"], e)
