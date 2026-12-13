@@ -9,7 +9,7 @@ from dataclasses import replace
 from datetime import date, timedelta
 from . import config, db, filters, notify, predict
 from .models import Alert, Deal
-from .providers import cash, seats_aero, serpapi
+from .providers import cash, seats_aero, serpapi, travelpayouts
 from . import budget
 
 log = logging.getLogger("tracker")
@@ -26,24 +26,39 @@ def watch_dates(alert: Alert, today: date | None = None) -> tuple[str, str]:
 
 
 def watch(alert: Alert, force: bool = False) -> dict:
-    """Route history watch: collect prices only. No deal emails, no predictions."""
-    due = 24 if alert.kind == "award" else 24 * config.WATCH_CASH_DAYS
+    """Route history watch: collect prices only. No deal emails, no predictions.
+    With a Travelpayouts token, economy cash watches read its free cached prices daily and use a paid
+    Google Flights search only every 4 weeks (each one still brings ~60 days of Google's price history)."""
+    tp = travelpayouts.supports(alert)
+    due = 24 if (alert.kind == "award" or tp) else 24 * config.WATCH_CASH_DAYS
     if not force and not db.serpapi_due(alert.id, due):
         return {"alert": alert.id, "watch": True, "skipped": True}
     a = replace(alert)
     a.start_date, a.end_date = watch_dates(alert)
     found, insights, errors = [], [], []
+    paid = True
+    if tp:
+        last = db.get_setting(f"watch_google:{alert.id}")
+        paid = force or not last or (date.today() - date.fromisoformat(last)).days >= max(config.WATCH_CASH_DAYS, 28)
     try:
-        found = seats_aero.find_deals(a) if a.kind == "award" else cash.find_cash_deals(a, insights, errors)
+        if a.kind == "award":
+            found = seats_aero.find_deals(a)
+        else:
+            found = cash.find_cash_deals(a, insights, errors, paid=paid)
+            if tp:
+                predict.record_points(a, travelpayouts.cheapest_by_month(a))
     except Exception as e:
         errors.append(f"flights: {e}")
+    if paid and a.kind == "cash" and not errors:
+        db.set_setting(f"watch_google:{alert.id}", date.today().isoformat())
     matches = filters.apply(a, found)
     db.upsert_deals(alert.id, matches)
     db.mark_checked(alert.id)
-    if not errors:
+    if not errors or found:
         db.mark_serpapi(alert.id)
         predict.record(a, predict.lowest(a, found), insights)
-    return {"alert": alert.id, "watch": True, "found": len(found), "matches": len(matches), "errors": errors}
+        predict.record_points(a, [(d.date, d.price_cash) for d in found if d.extra.get("cached")])
+    return {"alert": alert.id, "watch": True, "found": len(found), "matches": len(matches), "paid": paid, "errors": errors}
 
 
 def check(alert: Alert, force: bool = False) -> dict:
@@ -70,7 +85,10 @@ def check(alert: Alert, force: bool = False) -> dict:
             matches += filters.apply(alert, serpapi.find_hotel_deals(alert))
         except Exception as e:
             errors.append(f"hotels: {e}")
-    new = db.upsert_deals(alert.id, matches)
+    new = [(i, d) for i, d in db.upsert_deals(alert.id, matches) if not d.extra.get("cached")]  # cached prices never email
+    cached = [(d.date, d.price_cash) for d in found if d.extra.get("cached")]
+    if cached:
+        predict.record_points(alert, cached)
     db.mark_checked(alert.id)
     if uses_serpapi and serp_ok:
         db.mark_serpapi(alert.id)

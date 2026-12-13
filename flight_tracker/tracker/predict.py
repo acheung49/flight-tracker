@@ -42,7 +42,8 @@ def lowest(alert: Alert, found: list[Deal]) -> float | None:
     if alert.kind == "award":
         vals = [d.price_points for d in found if d.kind == "award" and d.price_points]
     else:
-        vals = [d.price_cash for d in found if d.kind == "cash" and d.price_cash and not d.extra.get("duffel_test")]
+        vals = [d.price_cash for d in found if d.kind == "cash" and d.price_cash
+                and not d.extra.get("duffel_test") and not d.extra.get("cached")]
     return float(min(vals)) if vals else None
 
 
@@ -80,6 +81,20 @@ def record(alert: Alert, current: float | None, insights: list[tuple[str, dict]]
                                  (route_key(alert), seen_on, day)).fetchone():
                     c.execute("INSERT INTO route_prices(route, observed_on, travel_date, value) VALUES(?,?,?,?)",
                               (route_key(alert), seen_on, day, price))
+
+
+def record_points(alert: Alert, points: list[tuple[str, float]], today: date | None = None):
+    """Extra route-history points (travel date, price) seen today, e.g. Travelpayouts' cheapest per month."""
+    day = (today or date.today()).isoformat()
+    with db.conn() as c:
+        for travel_date, price in points:
+            row = c.execute("SELECT rowid, value FROM route_prices WHERE route=? AND observed_on=? AND travel_date=?",
+                            (route_key(alert), day, travel_date)).fetchone()
+            if row:
+                c.execute("UPDATE route_prices SET value=? WHERE rowid=?", (min(row["value"], price), row["rowid"]))
+            else:
+                c.execute("INSERT INTO route_prices(route, observed_on, travel_date, value) VALUES(?,?,?,?)",
+                          (route_key(alert), day, travel_date, price))
 
 
 def history(alert_id: int, days: int = 120) -> list[tuple[str, float]]:

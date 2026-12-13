@@ -73,3 +73,5 @@ DUFFEL_ACCESS_TOKEN = os.getenv("DUFFEL_ACCESS_TOKEN", "")   # search only; the 
 SERPAPI_MONTHLY = int(os.getenv("SERPAPI_MONTHLY_SEARCHES", "250"))
 SEARCHAPI_MONTHLY = int(os.getenv("SEARCHAPI_MONTHLY_SEARCHES", "100"))
 DUFFEL_MONTHLY = int(os.getenv("DUFFEL_MONTHLY_SEARCHES", "300"))
+TRAVELPAYOUTS_TOKEN = os.getenv("TRAVELPAYOUTS_TOKEN", "")   # free, cached Aviasales prices (economy only)
+TRAVELPAYOUTS_MARKET = os.getenv("TRAVELPAYOUTS_MARKET", "us")

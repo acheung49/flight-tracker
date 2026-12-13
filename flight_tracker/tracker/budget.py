@@ -30,4 +30,7 @@ def spend(provider: str, n: int = 1):
 def summary() -> list[dict]:
     keys = {"serpapi": config.SERPAPI_API_KEY, "searchapi": config.SEARCHAPI_API_KEY, "duffel": config.DUFFEL_ACCESS_TOKEN}
     names = {"serpapi": "SerpApi (Google Flights + hotels)", "searchapi": "SearchApi (Google Flights)", "duffel": "Duffel (airline fares)"}
-    return [{"name": names[p], "used": used(p), "limit": int(LIMITS[p]()), "on": bool(keys[p])} for p in LIMITS]
+    rows = [{"name": names[p], "used": used(p), "limit": int(LIMITS[p]()), "on": bool(keys[p])} for p in LIMITS]
+    rows.append({"name": "Travelpayouts (cached prices, free)", "used": "free", "limit": "no monthly limit",
+                 "on": bool(config.TRAVELPAYOUTS_TOKEN)})
+    return rows

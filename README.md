@@ -27,7 +27,8 @@ marked as came true; if the deadline passes first it shows a "didn't pan out" ba
 ## More cash-fare sources
 Optional: SearchApi.io (same Google Flights data, used when SerpApi's monthly budget is spent) and Duffel
 (live airline prices, search only: the tracker never creates Duffel orders). Each source has a monthly
-search budget in Configuration; usage shows on the People page. See `tracker/providers/cash.py`.
+search budget in Configuration; usage shows on the People page. Travelpayouts (free) adds cached economy
+prices, marked "cached" and never emailed, mainly to fill route history. See `tracker/providers/cash.py`.
 
 ## Buying on approval
 No airline or loyalty program offers a public API for booking awards, so this app **never buys or redeems anything**.

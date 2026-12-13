@@ -9,6 +9,7 @@ Alerts for award seats (points), cheap cash fares and hotels. Invite-only accoun
 - **seats_aero_api_key**, **serpapi_api_key**: data sources. Leave blank to see sample data.
 - **searchapi_api_key** (optional): a second Google Flights source (searchapi.io), used when SerpApi's monthly budget runs out.
 - **duffel_access_token** (optional): live airline prices from Duffel (duffel.com). Search only: the tracker never books through Duffel.
+- **travelpayouts_token** (optional, free): cached economy prices from Aviasales (Travelpayouts). Shown as "cached", never emailed, and used to fill route history daily so route history watches only need a paid Google Flights search every 4 weeks. **travelpayouts_market** defaults to `us`.
 - **serpapi_monthly_searches**, **searchapi_monthly_searches**, **duffel_monthly_searches**: how many searches each source may use per calendar month. When one runs out, the next takes over. Usage shows on the People page.
 - **smtp_user**, **smtp_password**: a Gmail address and a Gmail app password, for sign-in links and alerts.
 - **google_client_id**, **google_client_secret** (optional): adds "Continue with Google".

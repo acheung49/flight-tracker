@@ -1,5 +1,5 @@
 name: Flight Tracker
-version: "0.9.0"
+version: "0.10.0"
 slug: flight_tracker
 description: Alerts for business-class award seats, cheap fares and hotel deals, for you and invited family.
 url: https://github.com/acheung49/flight-tracker
@@ -39,6 +39,8 @@ schema:
   serpapi_api_key: password?
   searchapi_api_key: password?
   duffel_access_token: password?
+  travelpayouts_token: password?
+  travelpayouts_market: str?
   smtp_user: email?
   smtp_password: password?
   google_client_id: str?

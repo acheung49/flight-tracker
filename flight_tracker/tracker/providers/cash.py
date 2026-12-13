@@ -6,22 +6,32 @@ With no keys at all, sample data is used."""
 from __future__ import annotations
 from .. import budget, config
 from ..models import Alert, Deal
-from . import duffel, searchapi, serpapi
+from . import duffel, searchapi, serpapi, travelpayouts
 from .serpapi import _days
 
 DUFFEL_DATES = 3  # Duffel checks at most this many dates per alert check
 
 
 def any_key() -> bool:
-    return bool(config.SERPAPI_API_KEY or config.SEARCHAPI_API_KEY or config.DUFFEL_ACCESS_TOKEN)
+    return bool(config.SERPAPI_API_KEY or config.SEARCHAPI_API_KEY or config.DUFFEL_ACCESS_TOKEN
+                or config.TRAVELPAYOUTS_TOKEN)
 
 
-def find_cash_deals(alert: Alert, insights: list | None = None, errors: list | None = None) -> list[Deal]:
+def find_cash_deals(alert: Alert, insights: list | None = None, errors: list | None = None,
+                    paid: bool = True) -> list[Deal]:
+    """paid=False: only the free cached source (Travelpayouts)."""
     if not any_key():
         return serpapi.find_cash_deals(alert, insights)  # sample data
     errors = errors if errors is not None else []
-    days = _days(alert)
     found: list[Deal] = []
+    if travelpayouts.supports(alert):
+        try:
+            found += travelpayouts.find_cash_deals(alert)
+        except Exception as e:
+            errors.append(f"travelpayouts: {e}")
+    if not paid:
+        return found
+    days = _days(alert)
     google_done = False
     for name, key, fn in (("serpapi", config.SERPAPI_API_KEY, lambda d: serpapi.find_cash_deals(alert, insights, days=d)),
                           ("searchapi", config.SEARCHAPI_API_KEY, lambda d: searchapi.find_cash_deals(alert, insights, days=d))):
@@ -47,6 +57,10 @@ def find_cash_deals(alert: Alert, insights: list | None = None, errors: list | N
             except Exception as e:
                 errors.append(f"duffel: {e}")
     return dedupe(found)
+
+
+def live_only(deals: list[Deal]) -> list[Deal]:
+    return [d for d in deals if not d.extra.get("cached")]
 
 
 def dedupe(deals: list[Deal]) -> list[Deal]:
