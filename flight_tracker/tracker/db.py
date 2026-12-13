@@ -16,6 +16,9 @@ CREATE TABLE IF NOT EXISTS approvals (
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT, is_admin INTEGER DEFAULT 0, created_at TEXT, last_login TEXT);
 CREATE TABLE IF NOT EXISTS invites (email TEXT PRIMARY KEY, invited_by INTEGER, created_at TEXT);
+CREATE TABLE IF NOT EXISTS trip_groups (id INTEGER PRIMARY KEY, name TEXT NOT NULL, owner_id INTEGER, created_at TEXT);
+CREATE TABLE IF NOT EXISTS group_members (
+  group_id INTEGER, email TEXT, added_by INTEGER, added_at TEXT, PRIMARY KEY (group_id, email));
 CREATE TABLE IF NOT EXISTS login_tokens (token_hash TEXT PRIMARY KEY, email TEXT, expires_at TEXT, used INTEGER DEFAULT 0);
 """
 
@@ -35,6 +38,8 @@ def conn() -> sqlite3.Connection:
         cols = {r["name"] for r in c.execute("PRAGMA table_info(alerts)")}
         if "user_id" not in cols:  # upgrade a database from the single-user version
             c.execute("ALTER TABLE alerts ADD COLUMN user_id INTEGER")
+        if "group_id" not in cols:
+            c.execute("ALTER TABLE alerts ADD COLUMN group_id INTEGER")
         if "last_serpapi" not in cols:
             c.execute("ALTER TABLE alerts ADD COLUMN last_serpapi TEXT")
         tcols = {r["name"] for r in c.execute("PRAGMA table_info(login_tokens)")}
@@ -55,6 +60,7 @@ def _alert(row) -> Alert:
     a = Alert(**{k: v for k, v in data.items() if k in names})
     a.id = row["id"]
     a.user_id = row["user_id"]
+    a.group_id = row["group_id"] if "group_id" in row.keys() else None
     return a
 
 
@@ -66,12 +72,12 @@ def _deal(data: str) -> Deal:
 
 def save_alert(a: Alert) -> int:
     with conn() as c:
-        data = json.dumps({k: v for k, v in a.as_dict().items() if k not in ("id", "user_id")})
+        data = json.dumps({k: v for k, v in a.as_dict().items() if k not in ("id", "user_id", "group_id")})
         if a.id:
-            c.execute("UPDATE alerts SET data=? WHERE id=?", (data, a.id))
+            c.execute("UPDATE alerts SET data=?, group_id=? WHERE id=?", (data, a.group_id, a.id))
             return a.id
-        return c.execute("INSERT INTO alerts(data, created_at, user_id) VALUES(?,?,?)",
-                         (data, now(), a.user_id)).lastrowid
+        return c.execute("INSERT INTO alerts(data, created_at, user_id, group_id) VALUES(?,?,?,?)",
+                         (data, now(), a.user_id, a.group_id)).lastrowid
 
 
 def get_alert(alert_id: int) -> Alert | None:
@@ -85,8 +91,10 @@ def list_alerts(user_id: int | None = None) -> list[tuple[Alert, str | None]]:
     with conn() as c:
         if user_id is None:
             rows = c.execute("SELECT * FROM alerts ORDER BY id DESC")
-        else:
-            rows = c.execute("SELECT * FROM alerts WHERE user_id=? ORDER BY id DESC", (user_id,))
+        else:  # their own alerts plus alerts shared with any trip group they're in
+            rows = c.execute("""SELECT * FROM alerts WHERE user_id=? OR group_id IN (
+                                  SELECT gm.group_id FROM group_members gm JOIN users u ON u.email=gm.email WHERE u.id=?)
+                                ORDER BY id DESC""", (user_id, user_id))
         return [(_alert(r), r["last_checked"]) for r in rows]
 
 
@@ -248,3 +256,79 @@ def use_login_token(token_hash: str) -> str | None:
             return None
         c.execute("UPDATE login_tokens SET used=1 WHERE token_hash=?", (token_hash,))
         return row["email"]
+
+
+# ---- trip groups ----------------------------------------------------------
+
+def create_group(name: str, owner_id: int, owner_email: str) -> int:
+    with conn() as c:
+        gid = c.execute("INSERT INTO trip_groups(name, owner_id, created_at) VALUES(?,?,?)",
+                        (name.strip() or "Trip group", owner_id, now())).lastrowid
+        c.execute("INSERT OR IGNORE INTO group_members(group_id, email, added_by, added_at) VALUES(?,?,?,?)",
+                  (gid, owner_email.lower(), owner_id, now()))
+        return gid
+
+
+def get_group(group_id: int):
+    with conn() as c:
+        return c.execute("SELECT * FROM trip_groups WHERE id=?", (group_id,)).fetchone()
+
+
+def rename_group(group_id: int, name: str):
+    with conn() as c:
+        c.execute("UPDATE trip_groups SET name=? WHERE id=?", (name.strip() or "Trip group", group_id))
+
+
+def delete_group(group_id: int):
+    """Shared alerts become the creator's own alerts again."""
+    with conn() as c:
+        c.execute("UPDATE alerts SET group_id=NULL WHERE group_id=?", (group_id,))
+        c.execute("DELETE FROM group_members WHERE group_id=?", (group_id,))
+        c.execute("DELETE FROM trip_groups WHERE id=?", (group_id,))
+
+
+def groups_for(email: str):
+    with conn() as c:
+        return c.execute("""SELECT g.*, (SELECT COUNT(*) FROM group_members m WHERE m.group_id=g.id) AS member_count,
+                                   (SELECT COUNT(*) FROM alerts a WHERE a.group_id=g.id) AS alert_count
+                            FROM trip_groups g JOIN group_members gm ON gm.group_id=g.id
+                            WHERE gm.email=? ORDER BY g.id DESC""", (email.lower(),)).fetchall()
+
+
+def group_members(group_id: int):
+    """Members with their account details if they've signed in already."""
+    with conn() as c:
+        return c.execute("""SELECT gm.email, gm.added_at, u.id AS user_id, u.name, u.last_login
+                            FROM group_members gm LEFT JOIN users u ON u.email=gm.email
+                            WHERE gm.group_id=? ORDER BY gm.added_at""", (group_id,)).fetchall()
+
+
+def is_group_member(group_id: int, email: str) -> bool:
+    with conn() as c:
+        return c.execute("SELECT 1 FROM group_members WHERE group_id=? AND email=?",
+                         (group_id, email.lower())).fetchone() is not None
+
+
+def add_group_member(group_id: int, email: str, added_by: int) -> bool:
+    with conn() as c:
+        cur = c.execute("INSERT OR IGNORE INTO group_members(group_id, email, added_by, added_at) VALUES(?,?,?,?)",
+                        (group_id, email.lower().strip(), added_by, now()))
+        return cur.rowcount == 1
+
+
+def remove_group_member(group_id: int, email: str):
+    with conn() as c:
+        c.execute("DELETE FROM group_members WHERE group_id=? AND email=?", (group_id, email.lower()))
+
+
+def group_emails(group_id: int) -> list[str]:
+    with conn() as c:
+        return [r["email"] for r in c.execute("SELECT email FROM group_members WHERE group_id=?", (group_id,))]
+
+
+def approvals_for_deal(deal_id: int):
+    with conn() as c:
+        # latest choice per person
+        return c.execute("""SELECT a.*, u.name, u.email FROM approvals a LEFT JOIN users u ON u.id=a.user_id
+                            WHERE a.id IN (SELECT MAX(id) FROM approvals WHERE deal_id=? GROUP BY user_id)
+                            ORDER BY a.id""", (deal_id,)).fetchall()

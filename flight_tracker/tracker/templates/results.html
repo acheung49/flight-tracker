@@ -3,13 +3,14 @@
  <div class="summary">
   <div style="flex:1;min-width:240px">
    <div class="muted small" style="font-weight:700;text-transform:uppercase;letter-spacing:.05em">{{ 'Points' if a.kind == 'award' else 'Cash fare' }} · {{ 'Premium economy' if a.cabin == 'premium' else a.cabin|title }}</div>
+   {% if group %}<a class="chip blue groupchip" href="/groups/{{ group.id }}" style="margin-top:6px">👥 Shared with {{ group.name }}</a>{% endif %}
    {% if a.name %}<div style="font-weight:700;color:var(--ink-2);margin-top:2px">{{ a.name }}</div>{% endif %}
    {{ route(a.origin, a.destination) }}
    <div style="font-weight:600;margin-top:8px">{{ date_range(a.start_date, a.end_date) }} · {{ a.travelers }} traveler{{ 's' if a.travelers > 1 }}</div>
   </div>
   <div class="row">
    <form method="post" action="/alerts/{{ a.id }}/check" class="inline"><button class="btn">↻ Search again</button></form>
-   <a class="btn" href="/alerts/{{ a.id }}/edit">Edit</a>
+   {% if editable %}<a class="btn" href="/alerts/{{ a.id }}/edit">Edit</a>{% endif %}
   </div>
  </div>
 </div></div>

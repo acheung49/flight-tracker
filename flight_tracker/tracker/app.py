@@ -109,10 +109,41 @@ def page(request: Request, name: str, ctx: dict | None = None, status: int = 200
 
 
 def own_alert(user, alert_id: int) -> Alert:
+    """Alerts you can see: your own, ones shared with a trip group you're in, or any (admin)."""
     a = db.get_alert(alert_id)
-    if not a or (a.user_id != user["id"] and not user["is_admin"]):
+    if not a:
         raise HTTPException(404)
+    if a.user_id == user["id"] or user["is_admin"]:
+        return a
+    if a.group_id and db.is_group_member(a.group_id, user["email"]):
+        return a
+    raise HTTPException(404)
+
+
+def can_change(user, a: Alert) -> bool:
+    """Edit/delete: whoever made it, the group's creator, or an admin."""
+    if a.user_id == user["id"] or user["is_admin"]:
+        return True
+    g = db.get_group(a.group_id) if a.group_id else None
+    return bool(g and g["owner_id"] == user["id"])
+
+
+def editable_alert(user, alert_id: int) -> Alert:
+    a = own_alert(user, alert_id)
+    if not can_change(user, a):
+        raise HTTPException(403)
     return a
+
+
+def member_group(user, group_id: int):
+    g = db.get_group(group_id)
+    if not g or not (db.is_group_member(group_id, user["email"]) or user["is_admin"]):
+        raise HTTPException(404)
+    return g
+
+
+def display_name(user) -> str:
+    return user["name"].split(" ")[0] if user["name"] else user["email"]
 
 
 def own_deal(user, deal_id: int):
@@ -276,6 +307,89 @@ def load_trip(request: Request):
     return RedirectResponse("/", status_code=303)
 
 
+# ---- trip groups --------------------------------------------------------------
+
+@app.get("/groups", response_class=HTMLResponse)
+def groups_page(request: Request):
+    user = me(request)
+    return page(request, "groups.html", {"groups": db.groups_for(user["email"])})
+
+
+@app.post("/groups")
+def create_group(request: Request, name: str = Form(...)):
+    user = me(request)
+    gid = db.create_group(name, user["id"], user["email"])
+    return RedirectResponse(f"/groups/{gid}", status_code=303)
+
+
+@app.get("/groups/{group_id}", response_class=HTMLResponse)
+def group_page(request: Request, group_id: int):
+    user = me(request)
+    g = member_group(user, group_id)
+    alerts = [(a, last) for a, last in db.list_alerts(user["id"]) if a.group_id == group_id]
+    best = {a.id: best_deal(db.deals_for(a.id), a.kind) for a, _ in alerts}
+    owner = db.get_user(g["owner_id"])
+    return page(request, "group.html", {"g": g, "members": db.group_members(group_id), "alerts": alerts, "best": best,
+                                        "owner_email": owner["email"] if owner else "",
+                                        "is_owner": g["owner_id"] == user["id"] or bool(user["is_admin"]),
+                                        "added": request.query_params.get("added", "")})
+
+
+@app.post("/groups/{group_id}/members")
+def add_members(request: Request, group_id: int, emails: str = Form(...)):
+    """Any member can add people. Adding someone also lets them sign in to the app."""
+    from . import notify
+    user = me(request)
+    g = member_group(user, group_id)
+    added = 0
+    for e in emails.replace(";", ",").replace("\n", ",").replace(" ", ",").split(","):
+        e = e.strip().lower()
+        if "@" in e and "." in e.split("@")[-1] and db.add_group_member(group_id, e, user["id"]):
+            db.add_invite(e, user["id"])
+            added += 1
+            try:
+                notify.send_group_invite(e, display_name(user), g["name"])
+            except Exception as ex:
+                print("group invite email failed:", ex)
+    return RedirectResponse(f"/groups/{group_id}?added={added}", status_code=303)
+
+
+@app.post("/groups/{group_id}/remove")
+def remove_member(request: Request, group_id: int, email: str = Form(...)):
+    """The group's creator can remove anyone; anyone else can remove themselves (leave)."""
+    user = me(request)
+    g = member_group(user, group_id)
+    email = email.lower().strip()
+    owner = db.get_user(g["owner_id"])
+    if owner and email == owner["email"]:
+        raise HTTPException(400)  # the creator deletes the group instead of leaving it
+    leaving = email == user["email"]
+    if not leaving and g["owner_id"] != user["id"] and not user["is_admin"]:
+        raise HTTPException(403)
+    db.remove_group_member(group_id, email)
+    return RedirectResponse("/groups" if leaving else f"/groups/{group_id}", status_code=303)
+
+
+@app.post("/groups/{group_id}/rename")
+def rename_group(request: Request, group_id: int, name: str = Form(...)):
+    user = me(request)
+    g = member_group(user, group_id)
+    if g["owner_id"] != user["id"] and not user["is_admin"]:
+        raise HTTPException(403)
+    db.rename_group(group_id, name)
+    return RedirectResponse(f"/groups/{group_id}", status_code=303)
+
+
+@app.post("/groups/{group_id}/delete")
+def delete_group(request: Request, group_id: int):
+    user = me(request)
+    g = member_group(user, group_id)
+    if g["owner_id"] != user["id"] and not user["is_admin"]:
+        raise HTTPException(403)
+    db.delete_group(group_id)
+    return RedirectResponse("/groups", status_code=303)
+
+
 # ---- alerts -----------------------------------------------------------------
 
 @app.get("/", response_class=HTMLResponse)
@@ -283,7 +397,8 @@ def home(request: Request):
     user = me(request)
     alerts = db.list_alerts(user["id"])
     best = {a.id: best_deal(db.deals_for(a.id), a.kind) for a, _ in alerts}
-    return page(request, "index.html", {
+    groups = {g["id"]: g for g in db.groups_for(user["email"])}
+    return page(request, "index.html", {"groups": groups, "can_change": {a.id: can_change(user, a) for a, _ in alerts},
         "alerts": alerts, "best": best, "airport_options": airports.options(), "today": date.today().isoformat(),
         "sample_mode": not config.SEATS_AERO_API_KEY or not config.SERPAPI_API_KEY,
     })
@@ -293,7 +408,7 @@ def _codes_label(codes: str) -> str:
     return ", ".join(codes.split(",")) if "," in codes else airports.label(codes)
 
 
-def _form_ctx(a: Alert | None, error: str = "", raw: dict | None = None) -> dict:
+def _form_ctx(a: Alert | None, error: str = "", raw: dict | None = None, groups=None) -> dict:
     """Values for the guided form: defaults, then the alert being edited, then what was just typed."""
     v = {"kind": "award", "cabin": "business", "travelers": 1, "max_stops": "1", "min_premium_pct": 75,
          "max_points": "", "max_fees": 200, "cash_budget": "", "want_hotels": "", "hotel_max_nightly": 250,
@@ -308,34 +423,39 @@ def _form_ctx(a: Alert | None, error: str = "", raw: dict | None = None) -> dict
         v["notify_sms"] = "true" if a.notify_sms else ""
         if a.kind == "cash":
             v["cash_budget"], v["max_fees"] = a.max_fees or "", 200
+    v["group_id"] = str(a.group_id) if a and a.group_id else ""
     if raw:
         v.update(raw)
-    return {"a": a, "v": v, "cabins": CABINS, "airport_options": airports.options(), "error": error,
+    return {"a": a, "v": v, "groups": groups or [], "cabins": CABINS, "airport_options": airports.options(), "error": error,
             "default_points": DEFAULT_POINTS, "today": date.today().isoformat()}
 
 
 @app.get("/alerts/new", response_class=HTMLResponse)
 def new_alert(request: Request):
     """Also reached from the home page's search bar, which pre-fills the first questions."""
-    me(request)
-    keys = ("origin", "destination", "start_date", "end_date", "kind")
+    user = me(request)
+    keys = ("origin", "destination", "start_date", "end_date", "kind", "group_id")
     prefill = {k: request.query_params[k] for k in keys if request.query_params.get(k)}
     if prefill.get("kind") == "cash":
         prefill.setdefault("cabin", "economy")
-    return page(request, "form.html", _form_ctx(None, raw=prefill))
+    return page(request, "form.html", _form_ctx(None, raw=prefill, groups=db.groups_for(user["email"])))
 
 
 @app.get("/alerts/{alert_id}/edit", response_class=HTMLResponse)
 def edit_alert(request: Request, alert_id: int):
-    a = own_alert(me(request), alert_id)
-    return page(request, "form.html", _form_ctx(a))
+    user = me(request)
+    a = editable_alert(user, alert_id)
+    return page(request, "form.html", _form_ctx(a, groups=db.groups_for(user["email"])))
 
 
 @app.post("/alerts", response_class=HTMLResponse)
 async def save_alert(request: Request):
     user = me(request)
     f = dict(await request.form())
-    existing = own_alert(user, int(f["id"])) if f.get("id") else None
+    existing = editable_alert(user, int(f["id"])) if f.get("id") else None
+    group_id = _opt_int(f.get("group_id"))
+    if group_id:
+        member_group(user, group_id)  # can only share with a group you're in
 
     origin, destination = airports.parse(f.get("origin", "")), airports.parse(f.get("destination", ""))
     kind = "cash" if f.get("kind") == "cash" else "award"
@@ -355,11 +475,11 @@ async def save_alert(request: Request):
         errors.append("Tell us the most you'd pay, so we only alert you about good fares.")
     want_hotels = f.get("want_hotels") == "true"
     if errors:
-        return page(request, "form.html", _form_ctx(existing, " ".join(errors), f), 400)
+        return page(request, "form.html", _form_ctx(existing, " ".join(errors), f, db.groups_for(user["email"])), 400)
 
     max_stops = f.get("max_stops", "1")
     a = Alert(
-        id=existing.id if existing else None, user_id=existing.user_id if existing else user["id"],
+        id=existing.id if existing else None, user_id=existing.user_id if existing else user["id"], group_id=group_id,
         name=f.get("name", "").strip(), kind=kind, cabin=cabin,
         origin=origin, destination=destination, start_date=start, end_date=end,
         travelers=max(1, min(9, _opt_int(f.get("travelers")) or 1)),
@@ -383,7 +503,7 @@ async def save_alert(request: Request):
 
 @app.post("/alerts/{alert_id}/delete")
 def delete_alert(request: Request, alert_id: int):
-    own_alert(me(request), alert_id)
+    editable_alert(me(request), alert_id)
     db.delete_alert(alert_id)
     return RedirectResponse("/", status_code=303)
 
@@ -397,18 +517,24 @@ def search_again(request: Request, alert_id: int):
 
 @app.get("/alerts/{alert_id}", response_class=HTMLResponse)
 def alert_results(request: Request, alert_id: int):
-    a = own_alert(me(request), alert_id)
+    user = me(request)
+    a = own_alert(user, alert_id)
     rows = db.deals_for(alert_id)
     flights = sorted([r for r in rows if r[1].kind != "hotel"],
                      key=lambda r: (r[1].price_points or 0, r[1].price_cash or 0))
     hotels = sorted([r for r in rows if r[1].kind == "hotel"], key=lambda r: r[1].price_cash or 0)
-    return page(request, "results.html", {"a": a, "flights": flights, "hotels": hotels})
+    group = db.get_group(a.group_id) if a.group_id else None
+    return page(request, "results.html", {"a": a, "flights": flights, "hotels": hotels, "group": group,
+                                          "editable": can_change(user, a)})
 
 
 @app.get("/deals/{deal_id}", response_class=HTMLResponse)
 def deal_page(request: Request, deal_id: int):
     alert_id, d = own_deal(me(request), deal_id)
-    return page(request, "deal.html", {"d": d, "deal_id": deal_id, "alert_id": alert_id})
+    a = db.get_alert(alert_id)
+    group = db.get_group(a.group_id) if a and a.group_id else None
+    return page(request, "deal.html", {"d": d, "deal_id": deal_id, "alert_id": alert_id, "group": group,
+                                       "votes": db.approvals_for_deal(deal_id) if group else []})
 
 
 @app.post("/deals/{deal_id}/approve", response_class=HTMLResponse)

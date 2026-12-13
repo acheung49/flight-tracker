@@ -182,3 +182,49 @@ def test_discord_webhook(monkeypatch):
     assert "88,000 pts" in e["description"] and e["url"].endswith("/deals/7") and "Trip" in sent["body"]["content"]
     sent.clear()
     assert "discord" not in notify.send(a, [(7, d)], to_email="", is_admin=False)  # family alerts don't post to your channel
+
+
+def test_trip_groups_shared_alerts(monkeypatch):
+    from tracker import notify, runner
+    sent_invites = []
+    monkeypatch.setattr(notify, "send_group_invite", lambda to, inviter, name: sent_invites.append(to))
+    db.add_invite("planner@example.com", None)
+    planner = client_for("planner@example.com")
+    r = planner.post("/groups", data={"name": "Da Nang wedding"}, follow_redirects=True)
+    assert "Da Nang wedding" in r.text and "organizer" in r.text
+    gid = int(str(r.url).rstrip("/").split("/")[-1])
+    # adding someone invites them to the app and the group
+    r = planner.post(f"/groups/{gid}/members", data={"emails": "Aunt@Example.com, bad-email"}, follow_redirects=True)
+    assert "aunt@example.com" in r.text and "invited" in r.text and sent_invites == ["aunt@example.com"]
+    # shared alert: the form offers the group, and the alert shows for every member
+    assert "Da Nang wedding group" in planner.get(f"/alerts/new?group_id={gid}").text
+    planner.post("/alerts", data={**ALERT, "name": "Family flights", "group_id": str(gid)})
+    aunt = client_for("aunt@example.com")
+    home = aunt.get("/").text
+    assert "Family flights" in home and "Da Nang wedding" in home
+    a = [a for a, _ in db.list_alerts() if a.name == "Family flights"][0]
+    assert a.group_id == gid
+    assert aunt.get(f"/alerts/{a.id}").status_code == 200
+    assert f'/alerts/{a.id}/edit' not in home  # members see it, only the creator edits
+    assert aunt.post(f"/alerts/{a.id}/delete").status_code == 403
+    # outsiders can't see the group or its alert, or share an alert with it
+    db.add_invite("stranger2@example.com", None)
+    other = client_for("stranger2@example.com")
+    assert other.get(f"/groups/{gid}").status_code == 404 and other.get(f"/alerts/{a.id}").status_code == 404
+    assert other.post("/alerts", data={**ALERT, "group_id": str(gid)}).status_code == 404
+    # a deal emails everyone in the group
+    emails = []
+    monkeypatch.setattr(notify, "_smtp_send", lambda to, subject, body: emails.append((to, subject)))
+    monkeypatch.setattr(config, "SMTP_USER", "x"); monkeypatch.setattr(config, "SMTP_PASSWORD", "y")
+    with db.conn() as cx:  # forget earlier results so this check counts as new deals
+        cx.execute("DELETE FROM deals WHERE alert_id=?", (a.id,))
+    runner.check(a, force=True)
+    assert {e[0] for e in emails} >= {"planner@example.com", "aunt@example.com"}
+    assert all("[Da Nang wedding]" in s for _, s in emails)
+    # only the creator renames; members can leave; creator can't be removed
+    assert aunt.post(f"/groups/{gid}/rename", data={"name": "x"}).status_code == 403
+    assert aunt.post(f"/groups/{gid}/remove", data={"email": "planner@example.com"}).status_code in (400, 403)
+    aunt.post(f"/groups/{gid}/remove", data={"email": "aunt@example.com"})
+    assert "Family flights" not in aunt.get("/").text and aunt.get(f"/groups/{gid}").status_code == 404
+    planner.post(f"/groups/{gid}/delete")
+    assert db.get_group(gid) is None and "Family flights" in planner.get("/").text  # alert stays with its creator

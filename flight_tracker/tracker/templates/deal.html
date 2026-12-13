@@ -28,6 +28,7 @@
  <div class="approve">
   <h3 style="margin-bottom:4px">Want this one?</h3>
   <p class="muted" style="margin:0">Approving doesn't buy anything or spend points. It saves your choice and opens the booking page for exactly this flight, where you finish the purchase yourself.</p>
+  {% if group %}<p class="small" style="margin:10px 0 0">👥 <b>{{ group.name }}</b>: {% if votes %}{% for v in votes %}{{ (v.name or v.email or 'someone').split(' ')[0] }} {{ 'approved' if v.status == 'approved' else 'passed' }}{{ ', ' if not loop.last }}{% endfor %}{% else %}nobody has picked this one yet{% endif %}.</p>{% endif %}
   {% if request.query_params.get('need_confirm') %}<p class="error" style="margin:12px 0 0">Tick the box first to confirm.</p>{% endif %}
   <form method="post" action="/deals/{{ deal_id }}/approve">
    <label class="check"><input type="checkbox" name="confirm" value="true"> I approve booking {{ d.segments|map(attribute='flight_number')|join(' + ') or d.title }} on {{ d.date|nice_date }}</label>

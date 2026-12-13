@@ -25,6 +25,7 @@ program's booking page opens set to that itinerary so you finish the purchase yo
 ## Sharing with friends and family
 - **Invite-only accounts, no passwords.** People sign in with Google or a one-time link emailed to them.
   Whoever is in `ADMIN_EMAILS` sees a **People** page to invite or remove others. Each person sees only their own alerts and approvals, and alert emails go to their own address.
+- **Trip groups.** Anyone can start a group on the **Groups** page and add people by email (that also lets them sign in). Pick the group under "Who's this alert for?" and every member sees the alert and gets the email when a deal shows up. The deal page shows who in the group approved or passed. Only the alert's creator or the group's creator can edit or delete it; members can leave any time.
 - **Guided setup.** "New alert" walks through from, to, when, points or cash, seat, budget and hotels, in plain language with sensible defaults. Everything else is under **More options**.
 - **Home-screen app.** It's an installable web app: on iPhone open it in Safari, tap Share, then "Add to Home Screen"; on Android tap ⋮ then "Install app".
 - Phone push and SMS settings belong to the site owner, so they only fire for admin alerts for now. Everyone gets email.

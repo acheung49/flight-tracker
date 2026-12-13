@@ -29,6 +29,7 @@
  <article class="card alert">
   <div class="top">
    <div class="kind {{ 'points' if a.kind == 'award' else 'cash' }}">{{ 'Points' if a.kind == 'award' else 'Cash fare' }} · {{ 'Premium economy' if a.cabin == 'premium' else a.cabin|title }}</div>
+   {% if a.group_id and groups.get(a.group_id) %}<a class="chip blue groupchip" href="/groups/{{ a.group_id }}">👥 {{ groups[a.group_id].name }}</a>{% endif %}
    {% if a.name %}<div class="name">{{ a.name }}</div>{% endif %}
    {{ route(a.origin, a.destination) }}
    <div class="dates">{{ date_range(a.start_date, a.end_date) }}</div>
@@ -46,8 +47,8 @@
   <div class="foot">
    <a class="btn primary" href="/alerts/{{ a.id }}">See deals</a>
    <span class="spacer"></span>
-   <a class="icon-btn" href="/alerts/{{ a.id }}/edit">Edit</a>
-   <form method="post" action="/alerts/{{ a.id }}/delete" class="inline" onsubmit="return confirm('Stop watching this trip?')"><button class="icon-btn">Delete</button></form>
+   {% if can_change[a.id] %}<a class="icon-btn" href="/alerts/{{ a.id }}/edit">Edit</a>
+   <form method="post" action="/alerts/{{ a.id }}/delete" class="inline" onsubmit="return confirm('Stop watching this trip?{{ " Everyone in the group stops getting it too." if a.group_id }}')"><button class="icon-btn">Delete</button></form>{% endif %}
   </div>
  </article>
 {% endfor %}

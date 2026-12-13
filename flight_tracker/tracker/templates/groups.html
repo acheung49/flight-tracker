@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block body %}<h1>Trip groups</h1>
+<p class="muted">Going with family or friends? Make a group for the trip and add everyone's email. Alerts you share with the group email every member when a deal shows up.</p>
+<div class="card"><div class="body">
+ <h3>Start a group</h3>
+ <form method="post" action="/groups" class="std row"><input name="name" required maxlength="60" placeholder="Da Nang wedding" style="flex:1;min-width:220px"><button class="btn primary">Create group</button></form>
+</div></div>
+{% if groups %}
+<div class="glist">{% for g in groups %}
+ <a class="card group-row" href="/groups/{{ g.id }}"><div class="body row" style="justify-content:space-between">
+  <div><div style="font-weight:700;font-size:17px;color:var(--ink)">{{ g.name }}</div>
+  <div class="muted small">{{ g.member_count }} {{ 'person' if g.member_count == 1 else 'people' }} · {{ g.alert_count }} shared alert{{ 's' if g.alert_count != 1 }}</div></div>
+  <span class="chip blue">Open</span></div></a>
+{% endfor %}</div>
+{% else %}<div class="card"><div class="body empty"><div style="font-size:40px">👨‍👩‍👧</div><p>You're not in any groups yet.</p></div></div>{% endif %}
+{% endblock %}

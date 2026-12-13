@@ -1,0 +1,35 @@
+{% extends "base.html" %}{% from "_macros.html" import route %}{% block body %}
+<p class="small"><a href="/groups">← All groups</a></p>
+<h1>{{ g.name }}</h1>
+<p class="muted">Everyone below gets an email when a shared alert finds a deal. Anyone in the group can add people.</p>
+{% if added %}<p class="note">Added {{ added }} {{ 'person' if added == '1' else 'people' }}. They'll get an email with a link to sign in.</p>{% endif %}
+
+<div class="card"><div class="body">
+ <h3>Who's going</h3>
+ <table>{% for m in members %}<tr>
+  <td>{% if m.name %}<b>{{ m.name }}</b> {% endif %}<span class="muted">{{ m.email }}</span></td>
+  <td class="small">{% if m.email == owner_email %}<span class="chip blue">organizer</span>{% elif m.user_id %}<span class="chip green">joined</span>{% else %}<span class="chip">invited</span>{% endif %}</td>
+  <td style="text-align:right">{% if m.email != owner_email %}{% if m.email == user.email %}
+   <form method="post" action="/groups/{{ g.id }}/remove" class="inline" onsubmit="return confirm('Leave this group? You will stop getting its alerts.')"><input type="hidden" name="email" value="{{ m.email }}"><button class="icon-btn">Leave</button></form>
+  {% elif is_owner %}
+   <form method="post" action="/groups/{{ g.id }}/remove" class="inline"><input type="hidden" name="email" value="{{ m.email }}"><button class="icon-btn">Remove</button></form>
+  {% endif %}{% endif %}</td></tr>{% endfor %}</table>
+ <form method="post" action="/groups/{{ g.id }}/members" class="std row" style="margin-top:14px"><input name="emails" required placeholder="mom@example.com, cousin@example.com" style="flex:1;min-width:220px"><button class="btn primary">Add people</button></form>
+ <p class="hint">Separate emails with commas. New people can sign in with that email right away.</p>
+</div></div>
+
+<div class="section-title"><h2>Shared alerts</h2><a class="btn primary" href="/alerts/new?group_id={{ g.id }}">+ New shared alert</a></div>
+{% if not alerts %}<div class="card"><div class="body empty"><p>No shared alerts yet. Make one and everyone here gets the emails.</p></div></div>
+{% else %}<div class="glist">{% for a, last in alerts %}{% set b = best[a.id] %}
+ <a class="card group-row" href="/alerts/{{ a.id }}"><div class="body row" style="justify-content:space-between">
+  <div>{% if a.name %}<div style="font-weight:700;color:var(--ink-2)">{{ a.name }}</div>{% endif %}{{ route(a.origin, a.destination) }}
+  <div class="muted small">{{ date_range(a.start_date, a.end_date) }} · {{ 'Points' if a.kind == 'award' else 'Cash' }}</div></div>
+  {% if b %}<div style="text-align:right"><div class="muted small">Best now</div><div style="font-weight:800;font-size:18px;color:var(--ink)">{% if b[1].price_points %}{{ '{:,}'.format(b[1].price_points) }} pts{% else %}${{ '{:,.0f}'.format(b[1].price_cash) }}{% endif %}</div></div>{% endif %}
+ </div></a>{% endfor %}</div>{% endif %}
+
+{% if is_owner %}
+<details class="more" style="margin-top:24px"><summary>Group settings</summary>
+ <form method="post" action="/groups/{{ g.id }}/rename" class="std row" style="margin-top:12px"><input name="name" value="{{ g.name }}" required maxlength="60" style="flex:1;min-width:200px"><button class="btn">Rename</button></form>
+ <form method="post" action="/groups/{{ g.id }}/delete" style="margin-top:12px" onsubmit="return confirm('Delete this group? Its alerts stay with whoever made them.')"><button class="btn ghost">Delete group</button></form>
+</details>{% endif %}
+{% endblock %}

@@ -44,6 +44,10 @@
   <div><label>Check out</label><input type="date" name="hotel_check_out" value="{{ v.hotel_check_out or '' }}"></div>
   <div><label>Most per night ($)</label><input name="hotel_max_nightly" inputmode="decimal" value="{{ v.hotel_max_nightly or '' }}"></div></div></div>
 
+{% if groups %}<div class="step"><h3><span class="n">8</span>Who's this alert for?</h3>
+ <select name="group_id"><option value="">Just me</option>{% for g in groups %}<option value="{{ g.id }}" {{ 'selected' if v.group_id == g.id|string }}>{{ g.name }} group ({{ g.member_count }} people)</option>{% endfor %}</select>
+ <p class="hint">Shared alerts email everyone in the group when a deal shows up.</p></div>
+{% endif %}
 <details class="more" {{ 'open' if a }}><summary>More options</summary>
  <div class="two" style="margin-top:12px">
   <div><label>Name this alert</label><input name="name" placeholder="Wedding trip" value="{{ v.name or '' }}"></div>

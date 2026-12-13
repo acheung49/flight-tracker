@@ -18,25 +18,46 @@ def describe(d: Deal) -> str:
     return f"{d.date} {d.title}: {d.currency} {d.price_cash:,.0f}, {d.stops} stop(s)"
 
 
-def send(alert: Alert, new: list[tuple[int, Deal]], to_email: str = "", is_admin: bool = True) -> list[str]:
+def _smtp_send(to: str, subject: str, body: str):
+    msg = EmailMessage()
+    msg["Subject"], msg["From"], msg["To"] = subject, f"{config.SMTP_FROM_NAME} <{config.SMTP_USER}>", to
+    msg.set_content(body)
+    with smtplib.SMTP(config.SMTP_HOST, config.SMTP_PORT) as s:
+        s.starttls()
+        s.login(config.SMTP_USER, config.SMTP_PASSWORD)
+        s.send_message(msg)
+
+
+def send_group_invite(to: str, inviter: str, group_name: str) -> bool:
+    if not (config.SMTP_USER and config.SMTP_PASSWORD):
+        print(f"[group invite for {to}] {inviter} added you to {group_name}")
+        return False
+    _smtp_send(to, f"{inviter} added you to \"{group_name}\" on Flight Tracker",
+               f"{inviter} added you to the trip group \"{group_name}\" on Flight Tracker.\n\n"
+               "You'll get an email when a flight or hotel deal for the group's trips shows up, "
+               "and you can see and approve them in the app.\n\n"
+               f"Open it here and sign in with this email address (no password needed):\n{config.BASE_URL}\n")
+    return True
+
+
+def send(alert: Alert, new: list[tuple[int, Deal]], to_email: str | list[str] = "", is_admin: bool = True,
+         group_name: str = "") -> list[str]:
     """Email goes to the alert's owner. Phone push and SMS use the site owner's
     ntfy topic / phone number, so they only fire for admin-owned alerts for now."""
     if not new:
         return []
     sent = []
-    to_email = to_email or config.NOTIFY_EMAIL_TO
+    recipients = [to_email] if isinstance(to_email, str) else list(to_email)
+    recipients = [r for r in recipients if r] or ([config.NOTIFY_EMAIL_TO] if config.NOTIFY_EMAIL_TO else [])
     subject = f"✈ {len(new)} new deal(s): {alert.name or (alert.origin + ' → ' + alert.destination)}"
+    if group_name:
+        subject += f" [{group_name}]"
     lines = [f"• {describe(d)}\n  Review & approve: {config.BASE_URL}/deals/{i}" for i, d in new[:15]]
     body = "\n".join(lines)
 
-    if alert.notify_email and config.SMTP_USER and to_email:
-        msg = EmailMessage()
-        msg["Subject"], msg["From"], msg["To"] = subject, f"{config.SMTP_FROM_NAME} <{config.SMTP_USER}>", to_email
-        msg.set_content(body)
-        with smtplib.SMTP(config.SMTP_HOST, config.SMTP_PORT) as s:
-            s.starttls()
-            s.login(config.SMTP_USER, config.SMTP_PASSWORD)
-            s.send_message(msg)
+    if alert.notify_email and config.SMTP_USER and recipients:
+        for r in recipients:  # one email each, so members don't see each other's addresses
+            _smtp_send(r, subject, body)
         sent.append("email")
 
     if is_admin and alert.notify_push and config.NTFY_TOPIC:
