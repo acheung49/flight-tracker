@@ -312,3 +312,64 @@ def test_clawdbot_gateway_replies():
     assert "stopped posting **Osaka crew**" in discord_gateway.handle("<@99> stop", "555", "osaka", True)
     assert not discord_bot.links_for(gid)
     assert "isn't valid" in discord_gateway.handle("FT-ZZZZ-ZZZZ-ZZZZ", "555", "osaka", False)
+
+
+def test_clawdbot_chat_uses_claude_with_group_data_and_caps(monkeypatch):
+    from types import SimpleNamespace as NS
+    from tracker import chat, config, discord_gateway
+    from tracker.models import Alert, Deal
+    with db.conn() as cx:
+        gid = cx.execute("INSERT INTO trip_groups(name, owner_id, created_at) VALUES('Tokyo gang', 1, ?)", (db.now(),)).lastrowid
+        other = cx.execute("INSERT INTO trip_groups(name, owner_id, created_at) VALUES('Secret trip', 1, ?)", (db.now(),)).lastrowid
+    a = Alert(origin="SFO", destination="HND", start_date="2027-04-01", end_date="2027-04-10", name="Cherry blossoms")
+    a.group_id = gid
+    aid = db.save_alert(a)
+    db.upsert_deals(aid, [Deal(kind="award", key="k1", title="SFO-HND ANA business", date="2027-04-03",
+                               price_points=85000, price_cash=120, program="aeroplan", cabin="business")])
+    b = Alert(origin="SFO", destination="LHR", start_date="2027-05-01", end_date="2027-05-10", name="Hidden London")
+    b.group_id = other
+    db.save_alert(b)
+    db.make_key(gid, "FT-TOKY-OGAN-GXXX", 1)
+    discord_gateway.handle("FT-TOKY-OGAN-GXXX", "900", "tokyo", False)
+
+    calls = []
+    def create(**kw):
+        calls.append(kw)
+        return NS(stop_reason="end_turn", content=[NS(type="thinking", thinking=""),
+                                                  NS(type="text", text="Cheapest is 85,000 Aeroplan points.")])
+    monkeypatch.setattr(chat, "_client", lambda: NS(beta=NS(messages=NS(create=create))))
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "test")
+    monkeypatch.setattr(config, "CLAUDE_DAILY_MESSAGES", 3)
+    monkeypatch.setattr(config, "CLAUDE_PERSON_DAILY", 2)
+
+    # stop and keys still work without Claude; other mentions go to Claude
+    assert discord_gateway.handle("<@99> what's the cheapest to Tokyo?", "900", "tokyo", True, "Amy", "u1") \
+        == "Cheapest is 85,000 Aeroplan points."
+    kw = calls[0]
+    sent = kw["messages"][-1]["content"]
+    assert "Cherry blossoms" in sent and "85000" in sent and "Hidden London" not in sent and "Amy says" in sent
+    assert kw["model"] == "claude-opus-5-5" and kw["fallbacks"] == "default" and kw["output_config"] == {"effort": "low"}
+    assert "can't book" in kw["system"]
+
+    # follow-ups carry short history (without the old data block)
+    discord_gateway.handle("<@99> and in economy?", "900", "tokyo", True, "Amy", "u1")
+    hist = calls[1]["messages"]
+    assert len(hist) == 3 and "tracker_data" not in hist[0]["content"]
+
+    # per-person cap, then the daily cap
+    assert "used up your questions" in discord_gateway.handle("<@99> one more", "900", "tokyo", True, "Amy", "u1")
+    discord_gateway.handle("<@99> hi", "900", "tokyo", True, "Ben", "u2")
+    assert "today's chat limit" in discord_gateway.handle("<@99> hi", "900", "tokyo", True, "Cy", "u3")
+    assert len(calls) == 3
+
+    # unlinked channel: Claude is told there's no group; refusals get a short reply
+    monkeypatch.setattr(config, "CLAUDE_DAILY_MESSAGES", 50)
+    monkeypatch.setattr(chat, "_client", lambda: NS(beta=NS(messages=NS(
+        create=lambda **kw: calls.append(kw) or NS(stop_reason="refusal", content=[])))))
+    assert "can't help" in discord_gateway.handle("<@99> hey", "901", "general", True, "Dee", "u4")
+    assert '"group": null' in calls[-1]["messages"][-1]["content"]
+
+    # haiku: no fallback parameter
+    monkeypatch.setattr(config, "CLAUDE_MODEL", "claude-haiku-5-5")
+    discord_gateway.handle("<@99> hey", "901", "general", True, "Dee", "u4")
+    assert "fallbacks" not in calls[-1]

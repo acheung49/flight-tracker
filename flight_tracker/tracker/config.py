@@ -77,3 +77,8 @@ DISCORD_BOT_TOKEN = os.getenv("DISCORD_BOT_TOKEN", "")  # clawdbot's token: post
 # Run clawdbot inside the tracker (links channels from posted keys, handles "@clawdbot stop"). Turn off if
 # another program (like Claude Code) runs the same bot.
 DISCORD_GATEWAY = os.getenv("DISCORD_GATEWAY", "true").lower() not in ("0", "false", "no")
+# Clawdbot chat: answers @mentions with Claude using the linked group's tracker data (read-only).
+ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
+CLAUDE_MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5-5")
+CLAUDE_DAILY_MESSAGES = int(os.getenv("CLAUDE_DAILY_MESSAGES", "50"))   # replies per day, all channels
+CLAUDE_PERSON_DAILY = int(os.getenv("CLAUDE_PERSON_DAILY", "15"))       # replies per day, per Discord person

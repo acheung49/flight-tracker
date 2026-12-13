@@ -1,5 +1,5 @@
 name: Flight Tracker
-version: "0.11.1"
+version: "0.12.0"
 slug: flight_tracker
 description: Alerts for business-class award seats, cheap fares and hotel deals, for you and invited family.
 url: https://github.com/acheung49/flight-tracker
@@ -31,6 +31,9 @@ options:
   prediction_news: true
   prediction_keep_days: 14
   prediction_market_data: true
+  claude_model: claude-opus-5-5
+  claude_daily_messages: 50
+  claude_person_daily: 15
 schema:
   tracker_base_url: url
   admin_emails: str
@@ -47,6 +50,10 @@ schema:
   discord_webhook_url: url?
   discord_bot_token: password?
   discord_gateway: bool?
+  anthropic_api_key: password?
+  claude_model: str?
+  claude_daily_messages: int(0,10000)?
+  claude_person_daily: int(0,1000)?
   check_interval_minutes: int(0,1440)
   serpapi_check_hours: int(1,168)
   prediction_news: bool

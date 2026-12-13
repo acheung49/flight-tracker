@@ -10,7 +10,7 @@ from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from . import predict, airports, auth, config, db, discord_bot, runner
+from . import predict, airports, auth, chat, config, db, discord_bot, runner
 from .models import Alert, CABINS
 from .notify import describe
 
@@ -295,7 +295,9 @@ def people(request: Request):
         raise HTTPException(404)
     from . import budget
     return page(request, "people.html", {"users": db.list_users(), "invites": db.list_invites(), "usage": budget.summary(),
-                                         "bot_secret": discord_bot.bot_secret(), "bot_on": discord_bot.enabled()})
+                                         "bot_secret": discord_bot.bot_secret(), "bot_on": discord_bot.enabled(),
+                                         "chat_on": chat.enabled(), "chat_model": config.CLAUDE_MODEL,
+                                         "chat_used": chat.used_today(), "chat_limit": config.CLAUDE_DAILY_MESSAGES})
 
 
 @app.post("/people/invite")

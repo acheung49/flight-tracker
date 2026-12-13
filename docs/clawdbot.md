@@ -29,3 +29,17 @@ don't both answer. The tracker keeps posting deals either way, and Claude Code c
 
     curl -s -X POST https://flights.travelerpathway.com/api/discord/link -H "X-Bot-Secret: <People page secret>" -H "Content-Type: application/json" -d '{"key":"FT-...","channel_id":"<chat_id>"}'
     curl -s -X POST https://flights.travelerpathway.com/api/discord/stop -H "X-Bot-Secret: <People page secret>" -H "Content-Type: application/json" -d '{"channel_id":"<chat_id>"}'
+
+
+## Chat with Claude (optional, v0.12.0+)
+
+With **anthropic_api_key** set in Configuration, any @mention of clawdbot that isn't a key or "stop" gets an
+answer from Claude, for example "@clawdbot what's the cheapest way to Tokyo right now?". Claude sees only the
+alerts, latest deals and predictions of the trip group linked to that channel (no emails, no other groups),
+plus the last few messages of the chat. It answers travel questions and brief small talk, and it can't book,
+buy, change alerts or message anyone.
+
+Cost control: **claude_daily_messages** (default 50 replies a day for everyone) and **claude_person_daily**
+(default 15 per person). The People page shows today's count. **claude_model** defaults to claude-opus-5-5;
+claude-haiku-5-5 costs far less per reply. Requests to Opus/Sonnet use Anthropic's server-side fallback, so a
+reply a safety filter declines is retried on another model instead of failing.

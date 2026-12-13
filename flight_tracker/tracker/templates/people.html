@@ -17,6 +17,7 @@
 <div class="card"><div class="body"><h3>Clawdbot (Discord)</h3>
 {% if bot_on %}<p class="muted">Token is set, and the tracker runs clawdbot itself. You only need this secret if you later connect clawdbot through Claude Code (see docs/clawdbot.md). Don't share it.</p>
 <details><summary>Show bot secret</summary><code class="gkey">{{ bot_secret }}</code></details>
+<p class="muted" style="margin-top:10px">{% if chat_on %}Chat is on: clawdbot answers @mentions with Claude ({{ chat_model }}). {{ chat_used }} of {{ chat_limit }} replies used today.{% else %}Chat is off. Add an <b>anthropic_api_key</b> in Configuration so clawdbot can answer questions.{% endif %}</p>
 {% else %}<p class="muted">Add clawdbot's token as <b>discord_bot_token</b> in the app's Configuration to let groups post deals to Discord.</p>{% endif %}
 </div></div>
 <div class="card"><div class="body"><h3>Preset trip</h3>
