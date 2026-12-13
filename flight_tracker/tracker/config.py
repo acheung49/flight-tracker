@@ -66,3 +66,10 @@ PREDICTION_MARKET_DATA = os.getenv("PREDICTION_MARKET_DATA", "true").lower() not
 # Route history watches: cash routes use 1 SerpApi search per check (each brings ~60 days of Google's
 # price history), so weekly is plenty. Award watches use seats.aero and run daily.
 WATCH_CASH_DAYS = float(os.getenv("WATCH_CASH_DAYS", "7"))
+
+# More cash-fare sources and monthly search budgets (the tracker stops using a source when its budget is spent)
+SEARCHAPI_API_KEY = os.getenv("SEARCHAPI_API_KEY", "")
+DUFFEL_ACCESS_TOKEN = os.getenv("DUFFEL_ACCESS_TOKEN", "")   # search only; the tracker never creates Duffel orders
+SERPAPI_MONTHLY = int(os.getenv("SERPAPI_MONTHLY_SEARCHES", "250"))
+SEARCHAPI_MONTHLY = int(os.getenv("SEARCHAPI_MONTHLY_SEARCHES", "100"))
+DUFFEL_MONTHLY = int(os.getenv("DUFFEL_MONTHLY_SEARCHES", "300"))

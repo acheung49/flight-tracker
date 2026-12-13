@@ -277,7 +277,8 @@ def people(request: Request):
     user = me(request)
     if not user["is_admin"]:
         raise HTTPException(404)
-    return page(request, "people.html", {"users": db.list_users(), "invites": db.list_invites()})
+    from . import budget
+    return page(request, "people.html", {"users": db.list_users(), "invites": db.list_invites(), "usage": budget.summary()})
 
 
 @app.post("/people/invite")

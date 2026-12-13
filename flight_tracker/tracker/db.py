@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS price_history (id INTEGER PRIMARY KEY, alert_id INTEG
 CREATE TABLE IF NOT EXISTS price_insights (alert_id INTEGER, day TEXT, data TEXT, fetched_at TEXT, PRIMARY KEY (alert_id, day));
 CREATE TABLE IF NOT EXISTS route_prices (route TEXT, observed_on TEXT, travel_date TEXT, value REAL);
 CREATE INDEX IF NOT EXISTS route_prices_route ON route_prices(route, travel_date);
+CREATE TABLE IF NOT EXISTS api_usage (provider TEXT, month TEXT, count INTEGER DEFAULT 0, PRIMARY KEY (provider, month));
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS news_cache (query TEXT PRIMARY KEY, fetched_at TEXT, data TEXT);
 CREATE TABLE IF NOT EXISTS predictions (

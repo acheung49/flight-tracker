@@ -22,7 +22,7 @@ def _days(alert: Alert, limit: int = 7):
     return [(d0 + timedelta(days=i)).isoformat() for i in range(n)]
 
 
-def find_cash_deals(alert: Alert, insights: list | None = None) -> list[Deal]:
+def find_cash_deals(alert: Alert, insights: list | None = None, days: list[str] | None = None) -> list[Deal]:
     """insights, if given, collects (date, Google price_insights) pairs that come back with each search."""
     if not config.SERPAPI_API_KEY:
         from .mock import mock_cash_deals, mock_insights
@@ -32,7 +32,7 @@ def find_cash_deals(alert: Alert, insights: list | None = None) -> list[Deal]:
         return deals
     deals = []
     with httpx.Client(timeout=60) as c:
-        for day in _days(alert):
+        for day in days or _days(alert):
             params = {"engine": "google_flights", "departure_id": alert.origin.replace(" ", ""),
                       "arrival_id": alert.destination.replace(" ", ""), "outbound_date": day, "type": 2,
                       "travel_class": TRAVEL_CLASS.get(alert.cabin, 1), "adults": alert.travelers,

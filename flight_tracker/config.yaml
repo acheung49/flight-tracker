@@ -1,5 +1,5 @@
 name: Flight Tracker
-version: "0.8.0"
+version: "0.9.0"
 slug: flight_tracker
 description: Alerts for business-class award seats, cheap fares and hotel deals, for you and invited family.
 url: https://github.com/acheung49/flight-tracker
@@ -26,6 +26,9 @@ options:
   smtp_password: ""
   check_interval_minutes: 60
   serpapi_check_hours: 24
+  serpapi_monthly_searches: 250
+  searchapi_monthly_searches: 100
+  duffel_monthly_searches: 300
   prediction_news: true
   prediction_keep_days: 14
   prediction_market_data: true
@@ -34,6 +37,8 @@ schema:
   admin_emails: str
   seats_aero_api_key: password?
   serpapi_api_key: password?
+  searchapi_api_key: password?
+  duffel_access_token: password?
   smtp_user: email?
   smtp_password: password?
   google_client_id: str?
@@ -45,3 +50,6 @@ schema:
   prediction_news: bool
   prediction_keep_days: int(1,60)
   prediction_market_data: bool
+  serpapi_monthly_searches: int(0,100000)
+  searchapi_monthly_searches: int(0,100000)
+  duffel_monthly_searches: int(0,100000)

@@ -42,7 +42,7 @@ def lowest(alert: Alert, found: list[Deal]) -> float | None:
     if alert.kind == "award":
         vals = [d.price_points for d in found if d.kind == "award" and d.price_points]
     else:
-        vals = [d.price_cash for d in found if d.kind == "cash" and d.price_cash]
+        vals = [d.price_cash for d in found if d.kind == "cash" and d.price_cash and not d.extra.get("duffel_test")]
     return float(min(vals)) if vals else None
 
 

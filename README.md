@@ -24,6 +24,11 @@ routes, jet fuel and oil trends from FRED, sale seasons, headlines). If the pric
 marked as came true; if the deadline passes first it shows a "didn't pan out" banner for `PREDICTION_KEEP_DAYS`
 (default 14) and then retires. See `tracker/predict.py`.
 
+## More cash-fare sources
+Optional: SearchApi.io (same Google Flights data, used when SerpApi's monthly budget is spent) and Duffel
+(live airline prices, search only: the tracker never creates Duffel orders). Each source has a monthly
+search budget in Configuration; usage shows on the People page. See `tracker/providers/cash.py`.
+
 ## Buying on approval
 No airline or loyalty program offers a public API for booking awards, so this app **never buys or redeems anything**.
 Each deal has an **Approve** step: you tick a box naming the exact flights, the approval is logged, and the

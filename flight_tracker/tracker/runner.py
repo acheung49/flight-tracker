@@ -9,7 +9,8 @@ from dataclasses import replace
 from datetime import date, timedelta
 from . import config, db, filters, notify, predict
 from .models import Alert, Deal
-from .providers import seats_aero, serpapi
+from .providers import cash, seats_aero, serpapi
+from . import budget
 
 log = logging.getLogger("tracker")
 
@@ -33,7 +34,7 @@ def watch(alert: Alert, force: bool = False) -> dict:
     a.start_date, a.end_date = watch_dates(alert)
     found, insights, errors = [], [], []
     try:
-        found = seats_aero.find_deals(a) if a.kind == "award" else serpapi.find_cash_deals(a, insights)
+        found = seats_aero.find_deals(a) if a.kind == "award" else cash.find_cash_deals(a, insights, errors)
     except Exception as e:
         errors.append(f"flights: {e}")
     matches = filters.apply(a, found)
@@ -58,12 +59,14 @@ def check(alert: Alert, force: bool = False) -> dict:
         if alert.kind == "award":
             found += seats_aero.find_deals(alert)
         elif serp_ok:
-            found += serpapi.find_cash_deals(alert, insights)
+            found += cash.find_cash_deals(alert, insights, errors)
     except Exception as e:  # keep going so hotels / other alerts still run
         errors.append(f"flights: {e}")
     matches = filters.apply(alert, found)
-    if alert.hotel_max_nightly and serp_ok:
+    if alert.hotel_max_nightly and serp_ok and cash.hotels_allowed():
         try:
+            if config.SERPAPI_API_KEY:
+                budget.spend("serpapi")
             matches += filters.apply(alert, serpapi.find_hotel_deals(alert))
         except Exception as e:
             errors.append(f"hotels: {e}")
