@@ -61,7 +61,7 @@
   <div><label>Hotel min rating (out of 5)</label><input type="number" step="0.1" min="0" max="5" name="hotel_min_rating" value="{{ v.hotel_min_rating }}"></div>
   <div><label>Hotel city (if different from the airport)</label><input name="hotel_city" placeholder="e.g. Hoi An" value="{{ v.hotel_city or '' }}"></div>
  </div>
- <p class="row" style="margin-top:14px;gap:18px"><label class="toggle"><input type="hidden" name="notify_email" value=""><input type="checkbox" name="notify_email" value="true" {{ 'checked' if v.notify_email=='true' }}> Email me new deals</label>
+ <p class="row" style="margin-top:14px;gap:18px"><label class="toggle"><input type="hidden" name="notify_email" value=""><input type="checkbox" name="notify_email" value="true" {{ 'checked' if v.notify_email=='true' }}> Email deals for this alert <small class="muted">(to people who turned on deal emails)</small></label>
  {% if user.is_admin %}<label class="toggle"><input type="checkbox" name="notify_push" value="true" {{ 'checked' if v.notify_push=='true' }}> Phone push</label>
  <label class="toggle"><input type="checkbox" name="notify_sms" value="true" {{ 'checked' if v.notify_sms=='true' }}> Text message</label>{% endif %}</p>
 </details>

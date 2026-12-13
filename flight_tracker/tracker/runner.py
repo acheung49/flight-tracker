@@ -96,6 +96,7 @@ def check(alert: Alert, force: bool = False) -> dict:
     owner = db.get_user(alert.user_id) if alert.user_id else None
     group = db.get_group(alert.group_id) if alert.group_id else None
     to = db.group_emails(group["id"]) if group else ([owner["email"]] if owner else [])
+    to = db.opted_in(to)  # deal emails are opt-in per person
     guess = None
     # Only learn from fresh results: award searches every check, cash fares when SerpApi actually ran.
     if alert.kind == "award" or serp_ok:

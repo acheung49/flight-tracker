@@ -219,3 +219,13 @@ a.card.group-row:hover{transform:translateY(-1px)}
 .chip-btn{margin-left:auto;border:1.5px solid var(--line, #ddd);background:var(--surface);color:var(--ink-2);border-radius:999px;padding:6px 14px;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
 .chip-btn[aria-pressed=true]{background:var(--primary);border-color:var(--primary);color:#fff}
 .section-title{gap:10px}
+/* deal email opt-in */
+.emailpref{margin-top:20px}
+.emailpref .body{align-items:center;gap:16px}
+.switch{position:relative;display:inline-block;width:52px;height:30px;flex:none;cursor:pointer}
+.switch input{opacity:0;width:0;height:0;position:absolute}
+.switch span{position:absolute;inset:0;background:var(--line);border-radius:999px;transition:.2s}
+.switch span::after{content:"";position:absolute;left:4px;top:4px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:.2s}
+.switch input:checked+span{background:var(--primary)}
+.switch input:checked+span::after{transform:translateX(22px)}
+.switch input:focus-visible+span{outline:2px solid var(--primary);outline-offset:2px}

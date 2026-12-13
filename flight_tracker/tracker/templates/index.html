@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% from "_macros.html" import route, prediction %}{% block body %}
 <section class="hero">
  <h1>{% if user.name %}Hi {{ user.name.split(' ')[0] }}, w{% else %}W{% endif %}here to <span>next</span>?</h1>
- <p class="muted" style="font-size:16px;margin:0">Tell us the trip. We'll keep watching and email you when a good deal shows up.</p>
+ <p class="muted" style="font-size:16px;margin:0">Tell us the trip. We'll keep watching and show you when a good deal shows up.</p>
  <datalist id="airports">{% for o in airport_options %}<option value="{{ o.label }}">{% endfor %}</datalist>
  <form class="search" method="get" action="/alerts/new">
   <div class="field wide"><label>From</label><input name="origin" list="airports" placeholder="City or airport" autocomplete="off" required></div>
@@ -13,6 +13,13 @@
   <label class="toggle direct-home"><input type="checkbox" name="direct_only" value="true"> ✈️ Direct flights only</label>
  </form>
 </section>
+
+<form method="post" action="/email-settings" class="emailpref card" id="email-settings"><div class="body row">
+ <div style="flex:1;min-width:220px"><b>📧 Deal emails are {{ 'on' if deal_emails else 'off' }}</b>
+  <div class="muted small">{% if deal_emails %}We'll email you when your alerts or your groups' alerts find a deal or a price prediction.{% else %}Turn them on to get an email when your alerts or your groups' alerts find a deal. You can always check here instead.{% endif %}</div></div>
+ <label class="switch"><input type="checkbox" name="deal_emails" {{ 'checked' if deal_emails }} onchange="this.form.submit()" aria-label="Deal emails"><span></span></label>
+ <noscript><button class="btn">Save</button></noscript>
+</div></form>
 
 {% if sample_mode and user.is_admin %}<p class="note" style="margin-top:20px">Some API keys aren't set yet, so those results are <b>sample data</b>. Add them in the app's Configuration.</p>{% endif %}
 

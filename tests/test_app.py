@@ -213,15 +213,24 @@ def test_trip_groups_shared_alerts(monkeypatch):
     other = client_for("stranger2@example.com")
     assert other.get(f"/groups/{gid}").status_code == 404 and other.get(f"/alerts/{a.id}").status_code == 404
     assert other.post("/alerts", data={**ALERT, "group_id": str(gid)}).status_code == 404
-    # a deal emails everyone in the group
+    # deal emails are opt-in: nobody gets one until they turn them on
     emails = []
     monkeypatch.setattr(notify, "_smtp_send", lambda to, subject, body: emails.append((to, subject)))
     monkeypatch.setattr(config, "SMTP_USER", "x"); monkeypatch.setattr(config, "SMTP_PASSWORD", "y")
     with db.conn() as cx:  # forget earlier results so this check counts as new deals
         cx.execute("DELETE FROM deals WHERE alert_id=?", (a.id,))
     runner.check(a, force=True)
-    assert {e[0] for e in emails} >= {"planner@example.com", "aunt@example.com"}
+    assert emails == []
+    assert "Deal emails are off" in aunt.get("/").text
+    aunt.post("/email-settings", data={"deal_emails": "on"})
+    assert "Deal emails are on" in aunt.get("/").text and "📧" in aunt.get(f"/groups/{gid}").text
+    with db.conn() as cx:
+        cx.execute("DELETE FROM deals WHERE alert_id=?", (a.id,))
+    runner.check(a, force=True)
+    assert {e[0] for e in emails} == {"aunt@example.com"}
     assert all("[Da Nang wedding]" in s for _, s in emails)
+    planner.post("/email-settings", data={})  # unticked box = off
+    assert not db.wants_deal_emails("planner@example.com")
     # only the creator renames; members can leave; creator can't be removed
     assert aunt.post(f"/groups/{gid}/rename", data={"name": "x"}).status_code == 403
     assert aunt.post(f"/groups/{gid}/remove", data={"email": "planner@example.com"}).status_code in (400, 403)

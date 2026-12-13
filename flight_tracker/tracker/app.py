@@ -368,7 +368,8 @@ def group_page(request: Request, group_id: int):
     alerts = [(a, last) for a, last in db.list_alerts(user["id"]) if a.group_id == group_id]
     best = {a.id: best_deal(db.deals_for(a.id), a.kind) for a, _ in alerts}
     owner = db.get_user(g["owner_id"])
-    return page(request, "group.html", {"g": g, "members": db.group_members(group_id), "alerts": alerts, "best": best,
+    return page(request, "group.html", {"g": g, "members": db.group_members(group_id),
+                                        "emails_on": set(db.opted_in(db.group_emails(group_id))), "alerts": alerts, "best": best,
                                         "owner_email": owner["email"] if owner else "",
                                         "is_owner": g["owner_id"] == user["id"] or bool(user["is_admin"]),
                                         "added": request.query_params.get("added", ""),
@@ -504,9 +505,24 @@ def home(request: Request):
     return page(request, "index.html", {"groups": groups, "can_change": {a.id: can_change(user, a) for a, _ in everything},
         "alerts": alerts, "best": best, "airport_options": airports.options(), "today": date.today().isoformat(),
         "predictions": predict.visible([a.id for a, _ in alerts]), "alert_by_id": {a.id: a for a, _ in alerts},
-        "watches": watches,
+        "watches": watches, "deal_emails": db.wants_deal_emails(user["email"]),
         "sample_mode": not config.SEATS_AERO_API_KEY or not config.SERPAPI_API_KEY,
     })
+
+
+@app.get("/email-settings")
+def email_settings_page(request: Request):
+    me(request)
+    return RedirectResponse("/#email-settings", 303)
+
+
+@app.post("/email-settings")
+async def email_settings(request: Request):
+    user = me(request)
+    f = await request.form()
+    db.set_deal_emails(user["email"], f.get("deal_emails") == "on")
+    back = f.get("back") or "/"
+    return RedirectResponse(back if back.startswith("/") and not back.startswith("//") else "/", 303)
 
 
 @app.get("/api/airports/nearby")

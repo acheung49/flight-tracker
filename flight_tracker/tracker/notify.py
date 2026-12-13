@@ -34,8 +34,8 @@ def send_group_invite(to: str, inviter: str, group_name: str) -> bool:
         return False
     _smtp_send(to, f"{inviter} added you to \"{group_name}\" on Flight Tracker",
                f"{inviter} added you to the trip group \"{group_name}\" on Flight Tracker.\n\n"
-               "You'll get an email when a flight or hotel deal for the group's trips shows up, "
-               "and you can see and approve them in the app.\n\n"
+               "You can see the group's deals and approve them in the app. If you'd like an email when a "
+               "new deal shows up, turn on deal emails on the app's home page (they're off unless you do).\n\n"
                f"Open it here and sign in with this email address (no password needed):\n{config.BASE_URL}\n")
     return True
 
@@ -52,7 +52,8 @@ def send_prediction(alert: Alert, guess: dict, to: list[str], group_name: str = 
         *[f"• {r}" for r in guess["reasons"]],
         *([""] + ["News:"] + [f"• {n['title']}" for n in guess["news"]] if guess["news"] else []), "",
         f"See it: {config.BASE_URL}/alerts/{alert.id}",
-        "We'll keep checking and tell you on the alert's page whether it came true."])
+        "We'll keep checking and tell you on the alert's page whether it came true.", "",
+        f"Turn off deal emails: {config.BASE_URL}/email-settings"])
     if not (alert.notify_email and config.SMTP_USER and config.SMTP_PASSWORD and to):
         print(f"[prediction for alert {alert.id}] {subject}")
         return False
@@ -69,12 +70,12 @@ def send(alert: Alert, new: list[tuple[int, Deal]], to_email: str | list[str] = 
         return []
     sent = []
     recipients = [to_email] if isinstance(to_email, str) else list(to_email)
-    recipients = [r for r in recipients if r] or ([config.NOTIFY_EMAIL_TO] if config.NOTIFY_EMAIL_TO else [])
+    recipients = [r for r in recipients if r]
     subject = f"✈ {len(new)} new deal(s): {alert.name or (alert.origin + ' → ' + alert.destination)}"
     if group_name:
         subject += f" [{group_name}]"
     lines = [f"• {describe(d)}\n  Review & approve: {config.BASE_URL}/deals/{i}" for i, d in new[:15]]
-    body = "\n".join(lines)
+    body = "\n".join(lines) + f"\n\nTurn off deal emails: {config.BASE_URL}/email-settings"
 
     if alert.notify_email and config.SMTP_USER and recipients:
         for r in recipients:  # one email each, so members don't see each other's addresses

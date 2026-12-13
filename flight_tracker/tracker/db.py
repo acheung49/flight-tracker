@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS approvals (
   id INTEGER PRIMARY KEY, deal_id INTEGER, status TEXT, created_at TEXT, note TEXT);
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT, is_admin INTEGER DEFAULT 0, created_at TEXT, last_login TEXT);
+CREATE TABLE IF NOT EXISTS email_prefs (email TEXT PRIMARY KEY, deal_emails INTEGER DEFAULT 0, updated_at TEXT);
 CREATE TABLE IF NOT EXISTS invites (email TEXT PRIMARY KEY, invited_by INTEGER, created_at TEXT);
 CREATE TABLE IF NOT EXISTS trip_groups (id INTEGER PRIMARY KEY, name TEXT NOT NULL, owner_id INTEGER, created_at TEXT);
 CREATE TABLE IF NOT EXISTS group_members (
@@ -360,6 +361,24 @@ def remove_group_member(group_id: int, email: str):
 def group_emails(group_id: int) -> list[str]:
     with conn() as c:
         return [r["email"] for r in c.execute("SELECT email FROM group_members WHERE group_id=?", (group_id,))]
+
+
+def wants_deal_emails(email: str) -> bool:
+    """Deal and prediction emails are opt-in per person (off until they turn them on)."""
+    with conn() as c:
+        row = c.execute("SELECT deal_emails FROM email_prefs WHERE email=?", ((email or "").lower(),)).fetchone()
+    return bool(row and row["deal_emails"])
+
+
+def set_deal_emails(email: str, on: bool):
+    with conn() as c:
+        c.execute("""INSERT INTO email_prefs(email, deal_emails, updated_at) VALUES(?,?,?)
+                     ON CONFLICT(email) DO UPDATE SET deal_emails=excluded.deal_emails, updated_at=excluded.updated_at""",
+                  ((email or "").lower(), 1 if on else 0, now()))
+
+
+def opted_in(emails: list[str]) -> list[str]:
+    return [e for e in emails if e and wants_deal_emails(e)]
 
 
 def approvals_for_deal(deal_id: int):

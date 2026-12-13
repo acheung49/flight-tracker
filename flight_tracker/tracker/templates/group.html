@@ -1,13 +1,13 @@
 {% extends "base.html" %}{% from "_macros.html" import route %}{% block body %}
 <p class="small"><a href="/groups">← All groups</a></p>
 <h1>{{ g.name }}</h1>
-<p class="muted">Everyone below gets an email when a shared alert finds a deal. Anyone in the group can add people.</p>
+<p class="muted">Shared alerts email the people below who turned on deal emails (📧). Everyone can see the deals here. Anyone in the group can add people.</p>
 {% if added %}<p class="note">Added {{ added }} {{ 'person' if added == '1' else 'people' }}. They'll get an email with a link to sign in.</p>{% endif %}
 
 <div class="card"><div class="body">
  <h3>Who's going</h3>
  <table>{% for m in members %}<tr>
-  <td>{% if m.name %}<b>{{ m.name }}</b> {% endif %}<span class="muted">{{ m.email }}</span></td>
+  <td>{% if m.name %}<b>{{ m.name }}</b> {% endif %}<span class="muted">{{ m.email }}</span>{% if m.email|lower in emails_on %} <span title="Gets deal emails">📧</span>{% endif %}</td>
   <td class="small">{% if m.email == owner_email %}<span class="chip blue">organizer</span>{% elif m.user_id %}<span class="chip green">joined</span>{% else %}<span class="chip">invited</span>{% endif %}</td>
   <td style="text-align:right">{% if m.email != owner_email %}{% if m.email == user.email %}
    <form method="post" action="/groups/{{ g.id }}/remove" class="inline" onsubmit="return confirm('Leave this group? You will stop getting its alerts.')"><input type="hidden" name="email" value="{{ m.email }}"><button class="icon-btn">Leave</button></form>
@@ -19,7 +19,7 @@
 </div></div>
 
 <div class="section-title"><h2>Shared alerts</h2><a class="btn primary" href="/alerts/new?group_id={{ g.id }}">+ New shared alert</a></div>
-{% if not alerts %}<div class="card"><div class="body empty"><p>No shared alerts yet. Make one and everyone here gets the emails.</p></div></div>
+{% if not alerts %}<div class="card"><div class="body empty"><p>No shared alerts yet. Make one and everyone here can follow it.</p></div></div>
 {% else %}<div class="glist">{% for a, last in alerts %}{% set b = best[a.id] %}
  <a class="card group-row" href="/alerts/{{ a.id }}"><div class="body row" style="justify-content:space-between">
   <div>{% if a.name %}<div style="font-weight:700;color:var(--ink-2)">{{ a.name }}</div>{% endif %}{{ route(a.origin, a.destination) }}
