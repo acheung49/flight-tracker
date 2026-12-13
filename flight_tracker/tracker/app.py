@@ -97,7 +97,10 @@ async def lifespan(_):
     if config.CHECK_INTERVAL_MINUTES > 0:
         threading.Thread(target=_poller, daemon=True).start()
     if config.DISCORD_BOT_TOKEN:
-        threading.Thread(target=_stop_watcher, daemon=True).start()
+        threading.Thread(target=_stop_watcher, daemon=True).start()  # backup "stop" check over the REST API
+        if config.DISCORD_GATEWAY:
+            from . import discord_gateway
+            discord_gateway.start(config.DISCORD_BOT_TOKEN)
     yield
 
 app = FastAPI(title="Flight Tracker", lifespan=lifespan)

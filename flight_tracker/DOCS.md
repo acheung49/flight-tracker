@@ -13,7 +13,7 @@ Alerts for award seats (points), cheap cash fares and hotels. Invite-only accoun
 - **smtp_user**, **smtp_password**: a Gmail address and a Gmail app password, for sign-in links and alerts.
 - **google_client_id**, **google_client_secret** (optional): adds "Continue with Google".
 - **discord_webhook_url** (optional): posts your new deals to a Discord channel. In Discord: channel settings > Integrations > Webhooks > New Webhook > Copy URL.
-- **discord_bot_token** (optional): clawdbot's Discord bot token. Lets trip groups post their best new flight deals to a Discord channel by posting the group's key there. Setup: docs/clawdbot.md in the repo.
+- **discord_bot_token** (optional): clawdbot's Discord bot token. Lets trip groups post their best new flight deals to a Discord channel by posting the group's key there. The tracker runs clawdbot itself (turn on "Message Content Intent" for the bot in the Discord Developer Portal). Set **discord_gateway** to false only if another program runs the same bot. Setup: docs/clawdbot.md in the repo.
 - **check_interval_minutes**: how often award (points) alerts are re-checked. 0 turns checking off.
 - **serpapi_check_hours**: how often cash-fare and hotel searches run per alert (default 24 = daily).
   SerpApi's free plan is 250 searches/month; each cash alert uses up to 7 searches per check (one per date) and each hotel watch uses 1.

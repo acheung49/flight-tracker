@@ -298,3 +298,17 @@ def test_discord_stop_polling(monkeypatch):
     msgs = [{"content": "<@42> stop", "mentions": [{"id": "42"}], "timestamp": "2026-12-05T10:00:00+00:00"}]
     monkeypatch.setattr(discord_bot.httpx, "get", lambda *a, **k: R(msgs))
     assert discord_bot.poll_stops() == ["777"] and posts == ["777"] and not discord_bot.links_for(gid)
+
+
+def test_clawdbot_gateway_replies():
+    from tracker import discord_bot, discord_gateway
+    with db.conn() as cx:
+        gid = cx.execute("INSERT INTO trip_groups(name, owner_id, created_at) VALUES('Osaka crew', 1, ?)", (db.now(),)).lastrowid
+    db.make_key(gid, "FT-AAAA-BBBB-CCCC", 1)
+    assert "Linked!" in discord_gateway.handle("our key: ft-aaaa-bbbb-cccc", "555", "osaka", False)
+    assert [l["channel_id"] for l in discord_bot.links_for(gid)] == ["555"]
+    assert discord_gateway.handle("just chatting", "555", "osaka", False) is None
+    assert "make a Discord key" in discord_gateway.handle("<@99> hi", "555", "osaka", True)
+    assert "stopped posting **Osaka crew**" in discord_gateway.handle("<@99> stop", "555", "osaka", True)
+    assert not discord_bot.links_for(gid)
+    assert "isn't valid" in discord_gateway.handle("FT-ZZZZ-ZZZZ-ZZZZ", "555", "osaka", False)

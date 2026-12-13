@@ -74,3 +74,6 @@ SEARCHAPI_MONTHLY = int(os.getenv("SEARCHAPI_MONTHLY_SEARCHES", "100"))
 TRAVELPAYOUTS_TOKEN = os.getenv("TRAVELPAYOUTS_TOKEN", "")   # free, cached Aviasales prices (economy only)
 TRAVELPAYOUTS_MARKET = os.getenv("TRAVELPAYOUTS_MARKET", "us")
 DISCORD_BOT_TOKEN = os.getenv("DISCORD_BOT_TOKEN", "")  # clawdbot's token: posts group deals to linked channels
+# Run clawdbot inside the tracker (links channels from posted keys, handles "@clawdbot stop"). Turn off if
+# another program (like Claude Code) runs the same bot.
+DISCORD_GATEWAY = os.getenv("DISCORD_GATEWAY", "true").lower() not in ("0", "false", "no")
