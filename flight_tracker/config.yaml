@@ -1,5 +1,5 @@
 name: Flight Tracker
-version: "0.10.1"
+version: "0.11.0"
 slug: flight_tracker
 description: Alerts for business-class award seats, cheap fares and hotel deals, for you and invited family.
 url: https://github.com/acheung49/flight-tracker
@@ -45,6 +45,7 @@ schema:
   google_client_secret: password?
   ntfy_topic: str?
   discord_webhook_url: url?
+  discord_bot_token: password?
   check_interval_minutes: int(0,1440)
   serpapi_check_hours: int(1,168)
   prediction_news: bool

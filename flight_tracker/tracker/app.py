@@ -7,10 +7,10 @@ from contextlib import asynccontextmanager
 from datetime import date, timedelta
 from pathlib import Path
 from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, PlainTextResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from . import predict, airports, auth, config, db, runner
+from . import predict, airports, auth, config, db, discord_bot, runner
 from .models import Alert, CABINS
 from .notify import describe
 
@@ -72,6 +72,17 @@ def _poller():
         time.sleep(config.CHECK_INTERVAL_MINUTES * 60)
 
 
+def _stop_watcher():
+    """Every few minutes: look for "@clawdbot stop" in linked Discord channels (works with the PC off)."""
+    from . import discord_bot
+    while True:
+        time.sleep(180)
+        try:
+            discord_bot.poll_stops()
+        except Exception as e:
+            print("discord stop check error:", e)
+
+
 @asynccontextmanager
 async def lifespan(_):
     if config.BASE_URL.startswith("https") and config.SECRET_KEY == "dev-only-change-me":
@@ -85,6 +96,8 @@ async def lifespan(_):
         print("route watches not added:", e)
     if config.CHECK_INTERVAL_MINUTES > 0:
         threading.Thread(target=_poller, daemon=True).start()
+    if config.DISCORD_BOT_TOKEN:
+        threading.Thread(target=_stop_watcher, daemon=True).start()
     yield
 
 app = FastAPI(title="Flight Tracker", lifespan=lifespan)
@@ -278,7 +291,8 @@ def people(request: Request):
     if not user["is_admin"]:
         raise HTTPException(404)
     from . import budget
-    return page(request, "people.html", {"users": db.list_users(), "invites": db.list_invites(), "usage": budget.summary()})
+    return page(request, "people.html", {"users": db.list_users(), "invites": db.list_invites(), "usage": budget.summary(),
+                                         "bot_secret": discord_bot.bot_secret(), "bot_on": discord_bot.enabled()})
 
 
 @app.post("/people/invite")
@@ -349,7 +363,9 @@ def group_page(request: Request, group_id: int):
     return page(request, "group.html", {"g": g, "members": db.group_members(group_id), "alerts": alerts, "best": best,
                                         "owner_email": owner["email"] if owner else "",
                                         "is_owner": g["owner_id"] == user["id"] or bool(user["is_admin"]),
-                                        "added": request.query_params.get("added", "")})
+                                        "added": request.query_params.get("added", ""),
+                                        "key": db.active_key(group_id), "discord_links": discord_bot.links_for(group_id),
+                                        "bot_on": discord_bot.enabled()})
 
 
 @app.post("/groups/{group_id}/members")
@@ -385,6 +401,66 @@ def remove_member(request: Request, group_id: int, email: str = Form(...)):
         raise HTTPException(403)
     db.remove_group_member(group_id, email)
     return RedirectResponse("/groups" if leaving else f"/groups/{group_id}", status_code=303)
+
+
+@app.post("/groups/{group_id}/key")
+def group_key(request: Request, group_id: int):
+    """Make (or replace) the group's Discord key. Anyone in the group can; the old key stops working."""
+    user = me(request)
+    member_group(user, group_id)
+    db.make_key(group_id, discord_bot.new_key(), user["id"])
+    return RedirectResponse(f"/groups/{group_id}#discord", status_code=303)
+
+
+@app.post("/groups/{group_id}/key/revoke")
+def group_key_revoke(request: Request, group_id: int):
+    user = me(request)
+    member_group(user, group_id)
+    db.revoke_key(group_id)
+    return RedirectResponse(f"/groups/{group_id}#discord", status_code=303)
+
+
+@app.post("/groups/{group_id}/discord/unlink")
+def group_unlink(request: Request, group_id: int, channel_id: str = Form(...)):
+    user = me(request)
+    member_group(user, group_id)
+    if any(l["channel_id"] == channel_id for l in discord_bot.links_for(group_id)):
+        discord_bot.unlink(channel_id)
+    return RedirectResponse(f"/groups/{group_id}#discord", status_code=303)
+
+
+# ---- API for clawdbot (the Discord bot) -----------------------------------------------------------
+
+def _bot_auth(request: Request):
+    if not secrets.compare_digest(request.headers.get("x-bot-secret", ""), discord_bot.bot_secret()):
+        raise HTTPException(403, "bad bot secret")
+
+
+@app.post("/api/discord/link")
+async def api_discord_link(request: Request):
+    """Clawdbot saw a group key in a channel. Body: {"key": "FT-...", "channel_id": "...", "channel_name": "..."}."""
+    _bot_auth(request)
+    body = await request.json()
+    key = discord_bot.KEY_RE.search(str(body.get("key", "")).upper())
+    channel = str(body.get("channel_id", "")).strip()
+    if not key or not channel.isdigit():
+        return JSONResponse({"ok": False, "message": "That doesn't look like a group key."}, status_code=400)
+    g = discord_bot.link(key.group(0), channel, str(body.get("channel_name", ""))[:100])
+    if not g:
+        return JSONResponse({"ok": False, "message": "That key isn't valid or was turned off on the group page."},
+                            status_code=404)
+    return {"ok": True, "group": g["name"],
+            "message": f"Linked! I'll post important flight deals for {g['name']} here. Say \"@clawdbot stop\" to turn it off."}
+
+
+@app.post("/api/discord/stop")
+async def api_discord_stop(request: Request):
+    _bot_auth(request)
+    body = await request.json()
+    g = discord_bot.unlink(str(body.get("channel_id", "")).strip())
+    if not g:
+        return {"ok": True, "message": "This channel wasn't getting any trip deals."}
+    return {"ok": True, "message": f"Okay, I stopped posting {g['name']} deals here. Post the group key again to turn it back on."}
 
 
 @app.post("/groups/{group_id}/rename")

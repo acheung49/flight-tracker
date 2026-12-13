@@ -27,6 +27,21 @@
   {% if b %}<div style="text-align:right"><div class="muted small">Best now</div><div style="font-weight:800;font-size:18px;color:var(--ink)">{% if b[1].price_points %}{{ '{:,}'.format(b[1].price_points) }} pts{% else %}${{ '{:,.0f}'.format(b[1].price_cash) }}{% endif %}</div></div>{% endif %}
  </div></a>{% endfor %}</div>{% endif %}
 
+<div class="card" id="discord" style="margin-top:24px"><div class="body">
+ <h3>Discord</h3>
+ {% if not bot_on %}<p class="muted">Ask the site owner to add clawdbot's token in the app's Configuration to turn this on.</p>
+ {% else %}
+ <p class="muted" style="margin-top:0">Get this group's best new flight deals in a Discord channel. Post the key below in a channel that has clawdbot. To turn it off, say <b>@clawdbot stop</b> in that channel.</p>
+ {% if key %}<div class="row" style="gap:10px;align-items:center"><code class="gkey" id="gkey">{{ key.key }}</code>
+  <button class="btn" type="button" onclick="navigator.clipboard.writeText(document.getElementById('gkey').textContent);this.textContent='Copied'">Copy</button>
+  <form method="post" action="/groups/{{ g.id }}/key/revoke" class="inline" onsubmit="return confirm('Turn this key off? Every linked channel stops getting deals.')"><button class="btn ghost">Turn off key</button></form></div>
+  <p class="hint">Works for this group only. Turning it off also disconnects every channel below.</p>
+ {% else %}<form method="post" action="/groups/{{ g.id }}/key"><button class="btn primary">Make a Discord key</button></form>{% endif %}
+ {% if discord_links %}<table style="margin-top:12px">{% for l in discord_links %}<tr><td>#{{ l.channel_name or l.channel_id }}<div class="muted small">linked {{ l.linked_at[:10]|nice_date }}</div></td>
+  <td style="text-align:right"><form method="post" action="/groups/{{ g.id }}/discord/unlink" class="inline"><input type="hidden" name="channel_id" value="{{ l.channel_id }}"><button class="icon-btn">Disconnect</button></form></td></tr>{% endfor %}</table>{% endif %}
+ {% endif %}
+</div></div>
+
 {% if is_owner %}
 <details class="more" style="margin-top:24px"><summary>Group settings</summary>
  <form method="post" action="/groups/{{ g.id }}/rename" class="std row" style="margin-top:12px"><input name="name" value="{{ g.name }}" required maxlength="60" style="flex:1;min-width:200px"><button class="btn">Rename</button></form>

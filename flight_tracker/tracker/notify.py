@@ -104,6 +104,15 @@ def send(alert: Alert, new: list[tuple[int, Deal]], to_email: str | list[str] = 
 
 def send_discord(alert: Alert, new: list[tuple[int, Deal]]):
     """Post new deals to a Discord channel via its webhook (one embed per deal, max 10)."""
+    embeds = deal_embeds(new)
+    content = f"✈️ {len(new)} new deal{'s' if len(new) != 1 else ''}: **{alert.name or (alert.origin + ' → ' + alert.destination)}**"
+    if len(new) > 10:
+        content += f" (showing 10, see the app for all)"
+    httpx.post(config.DISCORD_WEBHOOK_URL, json={"username": "Flight Tracker", "content": content,
+               "embeds": embeds, "allowed_mentions": {"parse": []}}, timeout=20).raise_for_status()
+
+
+def deal_embeds(new: list[tuple[int, Deal]]) -> list[dict]:
     embeds = []
     for i, d in new[:10]:
         if d.kind == "award":
@@ -124,8 +133,4 @@ def send_discord(alert: Alert, new: list[tuple[int, Deal]]):
             "description": " · ".join(bits) + (f"\nvia {', '.join(d.carriers)}" if d.carriers else ""),
             "color": 0x2F5BEA if d.kind == "award" else (0x13845B if d.kind == "cash" else 0xFF7A59),
         })
-    content = f"✈️ {len(new)} new deal{'s' if len(new) != 1 else ''}: **{alert.name or (alert.origin + ' → ' + alert.destination)}**"
-    if len(new) > 10:
-        content += f" (showing 10, see the app for all)"
-    httpx.post(config.DISCORD_WEBHOOK_URL, json={"username": "Flight Tracker", "content": content,
-               "embeds": embeds, "allowed_mentions": {"parse": []}}, timeout=20).raise_for_status()
+    return embeds

@@ -229,3 +229,72 @@ def test_trip_groups_shared_alerts(monkeypatch):
     assert "Family flights" not in aunt.get("/").text and aunt.get(f"/groups/{gid}").status_code == 404
     planner.post(f"/groups/{gid}/delete")
     assert db.get_group(gid) is None and "Family flights" in planner.get("/").text  # alert stays with its creator
+
+
+def test_discord_group_key_link_post_and_stop(monkeypatch):
+    from tracker import discord_bot, notify, runner
+    from tracker.models import Alert
+    monkeypatch.setattr(config, "DISCORD_BOT_TOKEN", "bot-token")
+    posts = []
+    monkeypatch.setattr(discord_bot, "post", lambda ch, content, embeds=None: posts.append((ch, content, embeds)))
+    db.add_invite("dc@example.com", None)
+    c = client_for("dc@example.com")
+    gid = int(str(c.post("/groups", data={"name": "Tokyo crew"}, follow_redirects=True).url).rstrip("/").split("/")[-1])
+    page = c.post(f"/groups/{gid}/key", follow_redirects=True).text
+    key = discord_bot.KEY_RE.search(page).group(0)
+    api = TestClient(app)
+    secret = discord_bot.bot_secret()
+    body = {"key": f"here you go {key.lower()}", "channel_id": "123456789", "channel_name": "trip-chat"}
+    assert api.post("/api/discord/link", json=body).status_code == 403                         # needs the bot secret
+    r = api.post("/api/discord/link", json=body, headers={"X-Bot-Secret": secret})
+    assert r.status_code == 200 and r.json()["group"] == "Tokyo crew"
+    assert "#trip-chat" in c.get(f"/groups/{gid}").text
+    # a new shared-alert deal posts only the important flights (no hotels, no cached) to the linked channel
+    monkeypatch.setattr(notify, "send", lambda *a, **k: [])
+    from tracker.providers import cash, mock
+    def live_like(alert, insights=None, errors=None, paid=True):  # sample deals, minus the "sample" mark
+        out = mock.mock_cash_deals(alert)
+        for d in out:
+            d.extra.pop("sample", None)
+        return out
+    monkeypatch.setattr(cash, "find_cash_deals", live_like)
+    a = Alert(origin="SFO", destination="HND", start_date="2027-02-10", end_date="2027-02-10", kind="cash",
+              cabin="economy", max_fees=5000, max_points=None, hotel_max_nightly=900, user_id=db.user_by_email("dc@example.com")["id"],
+              group_id=gid)
+    a.id = db.save_alert(a)
+    runner.check(a, force=True)
+    assert posts and posts[0][0] == "123456789" and "Tokyo crew" in posts[0][1] and len(posts[0][2]) <= 3
+    assert all("night" not in e["description"] for e in posts[0][2])
+    # "@clawdbot stop"
+    assert discord_bot.is_stop({"content": "<@42> stop", "mentions": [{"id": "42"}]}, "42")
+    assert not discord_bot.is_stop({"content": "<@42> don't stop the deals", "mentions": [{"id": "42"}]}, "42")
+    assert not discord_bot.is_stop({"content": "stop", "mentions": []}, "42")
+    r = api.post("/api/discord/stop", json={"channel_id": "123456789"}, headers={"X-Bot-Secret": secret})
+    assert "stopped" in r.json()["message"] and not discord_bot.links_for(gid)
+    # turning the key off: it can't link anymore
+    api.post("/api/discord/link", json=body, headers={"X-Bot-Secret": secret})
+    c.post(f"/groups/{gid}/key/revoke")
+    assert not discord_bot.links_for(gid)
+    assert api.post("/api/discord/link", json=body, headers={"X-Bot-Secret": secret}).status_code == 404
+    # outsiders can't make keys for a group they're not in
+    db.add_invite("nosy@example.com", None)
+    assert client_for("nosy@example.com").post(f"/groups/{gid}/key").status_code == 404
+
+
+def test_discord_stop_polling(monkeypatch):
+    from tracker import discord_bot
+    monkeypatch.setattr(config, "DISCORD_BOT_TOKEN", "bot-token")
+    with db.conn() as cx:
+        gid = cx.execute("INSERT INTO trip_groups(name, owner_id, created_at) VALUES('Poll group', 1, ?)", (db.now(),)).lastrowid
+        cx.execute("INSERT INTO discord_links(channel_id, group_id, channel_name, linked_at, key) VALUES('777', ?, 'x', '2026-12-01 00:00:00', 'k')", (gid,))
+    db.set_setting("discord_bot_id", "42")
+    posts = []
+    monkeypatch.setattr(discord_bot, "post", lambda ch, content, embeds=None: posts.append(ch))
+
+    class R:
+        def __init__(self, data): self.data = data
+        def raise_for_status(self): return self
+        def json(self): return self.data
+    msgs = [{"content": "<@42> stop", "mentions": [{"id": "42"}], "timestamp": "2026-12-05T10:00:00+00:00"}]
+    monkeypatch.setattr(discord_bot.httpx, "get", lambda *a, **k: R(msgs))
+    assert discord_bot.poll_stops() == ["777"] and posts == ["777"] and not discord_bot.links_for(gid)

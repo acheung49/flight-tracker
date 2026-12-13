@@ -24,6 +24,8 @@ CREATE TABLE IF NOT EXISTS price_insights (alert_id INTEGER, day TEXT, data TEXT
 CREATE TABLE IF NOT EXISTS route_prices (route TEXT, observed_on TEXT, travel_date TEXT, value REAL);
 CREATE INDEX IF NOT EXISTS route_prices_route ON route_prices(route, travel_date);
 CREATE TABLE IF NOT EXISTS api_usage (provider TEXT, month TEXT, count INTEGER DEFAULT 0, PRIMARY KEY (provider, month));
+CREATE TABLE IF NOT EXISTS group_keys (key TEXT PRIMARY KEY, group_id INTEGER, created_by INTEGER, created_at TEXT, revoked_at TEXT);
+CREATE TABLE IF NOT EXISTS discord_links (channel_id TEXT PRIMARY KEY, group_id INTEGER, channel_name TEXT, linked_at TEXT, key TEXT);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS news_cache (query TEXT PRIMARY KEY, fetched_at TEXT, data TEXT);
 CREATE TABLE IF NOT EXISTS predictions (
@@ -292,11 +294,32 @@ def rename_group(group_id: int, name: str):
         c.execute("UPDATE trip_groups SET name=? WHERE id=?", (name.strip() or "Trip group", group_id))
 
 
+def active_key(group_id: int):
+    with conn() as c:
+        return c.execute("SELECT * FROM group_keys WHERE group_id=? AND revoked_at IS NULL ORDER BY created_at DESC",
+                         (group_id,)).fetchone()
+
+
+def make_key(group_id: int, key: str, user_id: int):
+    with conn() as c:
+        c.execute("UPDATE group_keys SET revoked_at=? WHERE group_id=? AND revoked_at IS NULL", (now(), group_id))
+        c.execute("INSERT INTO group_keys(key, group_id, created_by, created_at) VALUES(?,?,?,?)", (key, group_id, user_id, now()))
+
+
+def revoke_key(group_id: int):
+    """Revoking also disconnects every channel linked to the group."""
+    with conn() as c:
+        c.execute("UPDATE group_keys SET revoked_at=? WHERE group_id=? AND revoked_at IS NULL", (now(), group_id))
+        c.execute("DELETE FROM discord_links WHERE group_id=?", (group_id,))
+
+
 def delete_group(group_id: int):
     """Shared alerts become the creator's own alerts again."""
     with conn() as c:
         c.execute("UPDATE alerts SET group_id=NULL WHERE group_id=?", (group_id,))
         c.execute("DELETE FROM group_members WHERE group_id=?", (group_id,))
+        c.execute("UPDATE group_keys SET revoked_at=? WHERE group_id=? AND revoked_at IS NULL", (now(), group_id))
+        c.execute("DELETE FROM discord_links WHERE group_id=?", (group_id,))
         c.execute("DELETE FROM trip_groups WHERE id=?", (group_id,))
 
 
