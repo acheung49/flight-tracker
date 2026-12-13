@@ -394,3 +394,47 @@ def test_nearby_airports_and_direct_only():
     a.max_stops = 1
     db.save_alert(a)
     assert "Direct only (" in c.get(f"/alerts/{a.id}").text
+
+
+def test_clawdbot_searches_any_route_hotels_and_web(monkeypatch):
+    import json as _json
+    from types import SimpleNamespace as NS
+    from tracker import chat, config, discord_gateway
+    monkeypatch.setattr(config, "ANTHROPIC_API_KEY", "test")
+    monkeypatch.setattr(config, "CLAUDE_WEB_SEARCHES", 1)
+    calls, script = [], []
+
+    def create(**kw):
+        calls.append({**kw, "messages": list(kw["messages"])})
+        return script.pop(0)
+    monkeypatch.setattr(chat, "_client", lambda: NS(beta=NS(messages=NS(create=create))))
+    flight_args = {"origin": "SFO", "destination": "Shanghai", "date": "2027-06-01", "end_date": "2027-06-30",
+                   "pay_with": "cash", "cabin": "economy", "max_stops": None, "travelers": 1}
+    hotel_args = {"city": "Hoi An", "check_in": "2027-06-10", "check_out": "2027-06-14", "max_per_night": None,
+                  "min_rating": 4.0, "guests": 2}
+    script += [
+        NS(stop_reason="pause_turn", content=[NS(type="server_tool_use")], container=NS(id="cnt_1"),
+           usage=NS(server_tool_use=NS(web_search_requests=1))),
+        NS(stop_reason="tool_use", container=None, usage=None, content=[
+            NS(type="tool_use", id="t1", name="search_flights", input=flight_args),
+            NS(type="tool_use", id="t2", name="search_hotels", input=hotel_args)]),
+        NS(stop_reason="end_turn", container=None, usage=None, content=[NS(type="text", text="Cheapest is $5xx on UA.")]),
+    ]
+    reply = discord_gateway.handle("<@99> cheapest SFO to Shanghai in June? and hotels in Hoi An", "990", "x", True, "Hoka", "u9")
+    assert reply == "Cheapest is $5xx on UA."
+    names = [t.get("name") for t in calls[0]["tools"]]
+    assert names == ["search_flights", "search_hotels", "web_search"]
+    assert calls[1]["container"] == "cnt_1" and calls[1]["messages"][-1]["role"] == "assistant"  # paused turn sent back
+    results = calls[2]["messages"][-1]["content"]
+    flights = _json.loads(results[0]["content"])
+    hotels = _json.loads(results[1]["content"])
+    assert flights["searched"]["from"] == "SFO" and flights["searched"]["to"] == "PVG,SHA" and flights["results"]
+    assert flights["searched"]["dates"] == "2027-06-01 to 2027-06-30"
+    assert hotels["searched"]["city"] == "Hoi An" and hotels["results"]
+    # web search allowance used up: the tool is no longer offered
+    script.append(NS(stop_reason="end_turn", container=None, usage=None, content=[NS(type="text", text="ok")]))
+    discord_gateway.handle("<@99> thanks", "990", "x", True, "Hoka", "u9")
+    assert [t.get("name") for t in calls[-1]["tools"]] == ["search_flights", "search_hotels"]
+    # bad input comes back as an error for Claude, not a crash
+    assert "error" in chat.search_flights({**flight_args, "origin": "Atlantis"})
+    assert "error" in chat.search_hotels({**hotel_args, "check_out": "2027-06-09"})

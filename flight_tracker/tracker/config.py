@@ -82,3 +82,6 @@ ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
 CLAUDE_MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5-5")
 CLAUDE_DAILY_MESSAGES = int(os.getenv("CLAUDE_DAILY_MESSAGES", "50"))   # replies per day, all channels
 CLAUDE_PERSON_DAILY = int(os.getenv("CLAUDE_PERSON_DAILY", "15"))       # replies per day, per Discord person
+CLAUDE_SEARCH = os.getenv("CLAUDE_SEARCH", "true").lower() not in ("0", "false", "no")  # bot can search any route
+CLAUDE_PAID_SEARCHES = int(os.getenv("CLAUDE_PAID_SEARCHES", "5"))  # live Google flight/hotel searches the bot may use per day
+CLAUDE_WEB_SEARCHES = int(os.getenv("CLAUDE_WEB_SEARCHES", "20"))   # Anthropic web searches per day (about 1 cent each)

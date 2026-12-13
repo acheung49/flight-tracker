@@ -297,7 +297,10 @@ def people(request: Request):
     return page(request, "people.html", {"users": db.list_users(), "invites": db.list_invites(), "usage": budget.summary(),
                                          "bot_secret": discord_bot.bot_secret(), "bot_on": discord_bot.enabled(),
                                          "chat_on": chat.enabled(), "chat_model": config.CLAUDE_MODEL,
-                                         "chat_used": chat.used_today(), "chat_limit": config.CLAUDE_DAILY_MESSAGES})
+                                         "chat_used": chat.used_today(), "chat_limit": config.CLAUDE_DAILY_MESSAGES,
+                                         "chat_search": config.CLAUDE_SEARCH, "chat_paid": chat._used("claude_paid"),
+                                         "chat_paid_limit": config.CLAUDE_PAID_SEARCHES, "chat_web": chat._used("claude_web"),
+                                         "chat_web_limit": config.CLAUDE_WEB_SEARCHES})
 
 
 @app.post("/people/invite")

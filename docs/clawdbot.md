@@ -43,3 +43,16 @@ Cost control: **claude_daily_messages** (default 50 replies a day for everyone) 
 (default 15 per person). The People page shows today's count. **claude_model** defaults to claude-opus-5-5;
 claude-haiku-5-5 costs far less per reply. Requests to Opus/Sonnet use Anthropic's server-side fallback, so a
 reply a safety filter declines is retried on another model instead of failing.
+
+
+### Live searches (v0.14.0+)
+
+Clawdbot can also search on its own, for routes and cities nobody saved:
+- **Flights** ("@clawdbot cheapest SFO to Shanghai in June?"): points via seats.aero (whole date range, one call);
+  cash via Travelpayouts cached fares (free) plus one live Google Flights search for the first date while
+  **claude_paid_searches** lasts (default 5 a day, also counted in the SerpApi/SearchApi monthly budget).
+- **Hotels** ("@clawdbot hotels in Hoi An June 10-14"): Google Hotels through SerpApi, one paid search each,
+  sharing the same **claude_paid_searches** allowance.
+- **Web** (strikes, weather, visa or baggage rules): Anthropic's web search, up to 2 per message and
+  **claude_web_searches** a day (default 20, roughly 1 to 5 cents each).
+Set **claude_search** to false to turn all of this off. Nothing it does can book or buy.
