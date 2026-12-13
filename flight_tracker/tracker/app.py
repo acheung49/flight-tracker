@@ -506,6 +506,13 @@ def home(request: Request):
     })
 
 
+@app.get("/api/airports/nearby")
+def nearby_airports(q: str = ""):
+    """Nearby airports for what someone typed in the From/To box (used by the alert form)."""
+    codes = airports.parse(q)
+    return {"codes": codes.split(",") if codes else [], "nearby": airports.nearby(codes)}
+
+
 def _codes_label(codes: str) -> str:
     return ", ".join(codes.split(",")) if "," in codes else airports.label(codes)
 
@@ -532,12 +539,26 @@ def _form_ctx(a: Alert | None, error: str = "", raw: dict | None = None, groups=
             "default_points": DEFAULT_POINTS, "today": date.today().isoformat()}
 
 
+def _with_nearby(codes: str, extra: list) -> str:
+    """Add the nearby airports someone ticked (only real airport codes, max 6 airports per side)."""
+    if not codes:
+        return ""
+    out = codes.split(",")
+    for c in extra:
+        c = str(c).strip().upper()
+        if c in airports.BY_CODE and c not in out:
+            out.append(c)
+    return ",".join(out[:6])
+
+
 @app.get("/alerts/new", response_class=HTMLResponse)
 def new_alert(request: Request):
     """Also reached from the home page's search bar, which pre-fills the first questions."""
     user = me(request)
     keys = ("origin", "destination", "start_date", "end_date", "kind", "group_id")
     prefill = {k: request.query_params[k] for k in keys if request.query_params.get(k)}
+    if request.query_params.get("direct_only") == "true":
+        prefill["max_stops"] = "0"
     if prefill.get("kind") == "cash":
         prefill.setdefault("cabin", "economy")
     return page(request, "form.html", _form_ctx(None, raw=prefill, groups=db.groups_for(user["email"])))
@@ -553,13 +574,15 @@ def edit_alert(request: Request, alert_id: int):
 @app.post("/alerts", response_class=HTMLResponse)
 async def save_alert(request: Request):
     user = me(request)
-    f = dict(await request.form())
+    form = await request.form()
+    f = dict(form)
     existing = editable_alert(user, int(f["id"])) if f.get("id") else None
     group_id = _opt_int(f.get("group_id"))
     if group_id:
         member_group(user, group_id)  # can only share with a group you're in
 
-    origin, destination = airports.parse(f.get("origin", "")), airports.parse(f.get("destination", ""))
+    origin = _with_nearby(airports.parse(f.get("origin", "")), form.getlist("origin_nearby"))
+    destination = _with_nearby(airports.parse(f.get("destination", "")), form.getlist("destination_nearby"))
     kind = "cash" if f.get("kind") == "cash" else "award"
     cabin = f.get("cabin") if f.get("cabin") in CABINS else ("business" if kind == "award" else "economy")
     errors = []
@@ -579,7 +602,7 @@ async def save_alert(request: Request):
     if errors:
         return page(request, "form.html", _form_ctx(existing, " ".join(errors), f, db.groups_for(user["email"])), 400)
 
-    max_stops = f.get("max_stops", "1")
+    max_stops = "0" if f.get("direct_only") == "true" else f.get("max_stops", "1")
     a = Alert(
         id=existing.id if existing else None, user_id=existing.user_id if existing else user["id"], group_id=group_id,
         history_watch=existing.history_watch if existing else False,

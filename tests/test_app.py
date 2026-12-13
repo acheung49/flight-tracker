@@ -373,3 +373,24 @@ def test_clawdbot_chat_uses_claude_with_group_data_and_caps(monkeypatch):
     monkeypatch.setattr(config, "CLAUDE_MODEL", "claude-haiku-5-5")
     discord_gateway.handle("<@99> hey", "901", "general", True, "Dee", "u4")
     assert "fallbacks" not in calls[-1]
+
+
+def test_nearby_airports_and_direct_only():
+    from tracker import airports
+    assert [n["code"] for n in airports.nearby("SFO")] == ["OAK", "SJC", "SMF"]
+    assert [n["code"] for n in airports.nearby("HND")] == ["NRT"]
+    assert [n["code"] for n in airports.nearby("DAD")] == ["HUI"]  # not all of Vietnam
+    c = client_for("owner@example.com")
+    assert [n["code"] for n in c.get("/api/airports/nearby", params={"q": "Tokyo Haneda, Japan (HND)"}).json()["nearby"]] == ["NRT"]
+    r = c.post("/alerts", data={"origin": "SFO", "origin_nearby": ["OAK", "SJC", "XX1"], "destination": "HND",
+                                "destination_nearby": "NRT", "direct_only": "true", "max_stops": "1",
+                                "start_date": "2027-04-01", "kind": "cash", "cabin": "economy", "cash_budget": "900"},
+               follow_redirects=False)
+    a = db.get_alert(int(r.headers["location"].rsplit("/", 1)[1]))
+    assert (a.origin, a.destination, a.max_stops) == ("SFO,OAK,SJC", "HND,NRT", 0)
+    form = c.get(f"/alerts/{a.id}/edit").text
+    assert 'id="direct_only" checked' in form
+    assert 'id="direct_only" checked' in c.get("/alerts/new", params={"direct_only": "true"}).text
+    a.max_stops = 1
+    db.save_alert(a)
+    assert "Direct only (" in c.get(f"/alerts/{a.id}").text

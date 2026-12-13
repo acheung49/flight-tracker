@@ -9,10 +9,13 @@
 
 <div class="step"><h3><span class="n">1</span>Where are you flying from?</h3>
  <input name="origin" list="airports" required autocomplete="off" placeholder="City or airport, like San Francisco Bay Area" value="{{ v.origin or '' }}">
+ <div class="nearby" data-for="origin"></div>
  <p class="hint">Pick an "area" to search every airport nearby.</p></div>
 
 <div class="step"><h3><span class="n">2</span>Where to?</h3>
- <input name="destination" list="airports" required autocomplete="off" placeholder="City or airport, like Da Nang" value="{{ v.destination or '' }}"></div>
+ <input name="destination" list="airports" required autocomplete="off" placeholder="City or airport, like Da Nang" value="{{ v.destination or '' }}">
+ <div class="nearby" data-for="destination"></div>
+ <label class="toggle direct"><input type="checkbox" name="direct_only" value="true" id="direct_only" {{ 'checked' if v.max_stops|string == '0' }}> ✈️ Direct flights only <small class="muted">(no stops)</small></label></div>
 
 <div class="step"><h3><span class="n">3</span>When could you leave?</h3>
  <div class="two"><div><label>Earliest day</label><input type="date" name="start_date" min="{{ today }}" required value="{{ v.start_date }}"></div>
@@ -67,6 +70,23 @@
 <a class="btn ghost" href="/">Cancel</a></p>
 </div></div></form>
 <script>
+// Nearby airports: after someone picks From/To, offer the airports close by as tick boxes.
+document.querySelectorAll(".nearby").forEach(box => {
+  const input = document.querySelector(`input[name=${box.dataset.for}]`);
+  const load = async () => {
+    const kept = [...box.querySelectorAll("input:checked")].map(i => i.value);
+    if (!input.value.trim()) { box.innerHTML = ""; return; }
+    const r = await fetch("/api/airports/nearby?q=" + encodeURIComponent(input.value));
+    const data = await r.json();
+    if (!data.nearby.length) { box.innerHTML = ""; return; }
+    box.innerHTML = `<span class="muted small">Also check nearby airports:</span> ` + data.nearby.map(n =>
+      `<label class="chip-check"><input type="checkbox" name="${box.dataset.for}_nearby" value="${n.code}" ${kept.includes(n.code) ? "checked" : ""}> ${n.label}</label>`).join("") +
+      `<span class="muted small nb-hint">Searched together, so they don't use extra searches.</span>`;
+  };
+  input.addEventListener("change", load);
+  input.addEventListener("blur", load);
+  if (input.value) load();
+});
 const f = document.getElementById("f"), pts = {{ default_points|tojson }};
 function sync() {
   const cash = f.kind.value === "cash";
@@ -82,6 +102,8 @@ f.addEventListener("change", e => {
   }
   if (e.target.name === "cabin") f.dataset.touchedCabin = "1";
   if (e.target.name === "start_date" && !f.end_date.value) f.end_date.value = f.start_date.value;
+  if (e.target.id === "direct_only") f.max_stops.value = e.target.checked ? "0" : "1";
+  if (e.target.name === "max_stops") document.getElementById("direct_only").checked = f.max_stops.value === "0";
   sync();
 });
 sync();

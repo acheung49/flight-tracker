@@ -25,10 +25,12 @@
  <p class="hint" style="margin:6px 0 0">Lowest price per day for these dates, from Google Flights' recent history plus every search this tracker has run. It keeps growing over time.</p>
 </div></div>{% endif %}
 
-<div class="section-title"><h2>Flights</h2><span class="muted">{{ flights|length }} match{{ 'es' if flights|length != 1 }} · cheapest first</span></div>
-<div class="list">
+{% set direct_n = flights|selectattr('1.stops', 'equalto', 0)|list|length %}
+<div class="section-title"><h2>Flights</h2><span class="muted">{{ flights|length }} match{{ 'es' if flights|length != 1 }} · cheapest first</span>
+ {% if flights and a.max_stops != 0 %}<button type="button" class="chip-btn" id="directBtn" aria-pressed="false">✈️ Direct only ({{ direct_n }})</button>{% endif %}</div>
+<div class="list" id="flightList">
 {% for id, d, first in flights %}
- <a class="flight" href="/deals/{{ id }}">
+ <a class="flight" href="/deals/{{ id }}" data-stops="{{ d.stops }}">
   {{ carrier(d.carriers[0] if d.carriers else '') }}
   <div class="main">
    <div class="t">{% if d.segments %}{{ d.segments[0].departs_at|hhmm }}{% if d.segments[-1].arrives_at %} – {{ d.segments[-1].arrives_at|hhmm }}{% endif %}{% else %}{{ d.date|nice_date }}{% endif %}{% if d.extra.sample %}<span class="tag-sample">sample</span>{% endif %}{% if d.extra.cached %}<span class="tag-sample" title="Found by other travelers in the last day or two. Check the live price before booking.">cached</span>{% endif %}</div>
@@ -60,4 +62,17 @@
 {% endfor %}
 </div>
 {% endif %}
+<script>
+const db = document.getElementById("directBtn");
+if (db) db.addEventListener("click", () => {
+  const on = db.getAttribute("aria-pressed") !== "true";
+  db.setAttribute("aria-pressed", on);
+  document.querySelectorAll("#flightList .flight").forEach(el => el.classList.toggle("hidden", on && el.dataset.stops !== "0"));
+  let empty = document.getElementById("noDirect");
+  const none = on && !document.querySelector('#flightList .flight[data-stops="0"]');
+  if (none && !empty) document.getElementById("flightList").insertAdjacentHTML("beforeend",
+    '<div class="empty" id="noDirect">No direct flights found yet. Turn on "Direct flights only" when you edit the alert to search only nonstops.</div>');
+  if (!none && empty) empty.remove();
+});
+</script>
 {% endblock %}
