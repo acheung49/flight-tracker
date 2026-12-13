@@ -12,7 +12,7 @@
 <table><tr><th>Person</th><th>Alerts</th><th>Last sign-in</th></tr>{% for u in users %}<tr><td>{{ u.name or '' }} <span class="muted">{{ u.email }}</span></td><td>{{ u.alert_count }}</td><td class="muted small">{{ (u.last_login or '')[:16] }}</td></tr>{% endfor %}</table>
 </div></div>
 <div class="card"><div class="body"><h3>Searches this month</h3>
-<table>{% for u in usage %}<tr><td>{{ u.name }}</td><td class="muted small">{% if u.on %}{{ u.used }} of {{ u.limit }}{% else %}no key set{% endif %}</td></tr>{% endfor %}</table>
+<table>{% for u in usage %}<tr><td>{{ u.name }}</td><td class="muted small">{% if u.on and u.used == 'free' %}free, no monthly limit{% elif u.on %}{{ u.used }} of {{ u.limit }}{% else %}no key set{% endif %}</td></tr>{% endfor %}</table>
 <p class="hint">Change the monthly limits in the app's Configuration tab. When a source runs out, the next one takes over.</p></div></div>
 <div class="card"><div class="body"><h3>Preset trip</h3>
 <p class="muted">Adds the June 2027 trip alerts from seed.py to your account. Safe to press twice.</p>
