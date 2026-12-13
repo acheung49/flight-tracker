@@ -82,3 +82,53 @@ def test_prediction_shows_on_pages_with_banner(monkeypatch):
     with db.conn() as cx:
         cx.execute("UPDATE predictions SET status='missed', resolved_at=? WHERE alert_id=?", (db.now(), a.id))
     assert "didn&#39;t pan out" in c.get(f"/alerts/{a.id}").text or "didn't pan out" in c.get(f"/alerts/{a.id}").text
+
+
+def test_fuel_parse_and_trend():
+    from tracker import market
+    days = [date(2026, 6, 1) + timedelta(days=i) for i in range(190)]
+    csv = "observation_date,DJFUELUSGULF\n" + "\n".join(
+        f"{d},{'' if i == 5 else round(4.4 - 1.5 * i / 190, 3)}" for i, d in enumerate(days))
+    series = market.parse_fred(csv)
+    assert len(series) == 189 and series[0] == ("2026-06-01", 4.4)
+    t = market.trend(series)
+    assert t["latest"] < 3.0 and t["change_pct"] < -10
+
+
+def test_dot_quarter_average():
+    from tracker import market
+    rows = [{"year": y, "quarter": q, "fare": f, "passengers": 100} for y, q, f in
+            [(2025, 2, 250), (2024, 2, 230), (2023, 2, 210), (2022, 2, 100), (2025, 3, 300)]]
+    qa = market.quarter_average(rows, 2)
+    assert qa["fare"] == 230 and qa["years"] == "2023 to 2025" and qa["quarter_name"] == "April to June"
+    assert market._us_city("SFO,OAK") == ["San Francisco", "Oakland"] and market._us_city("DAD") == []
+
+
+def test_last_year_dip_and_fuel_and_dot_signals():
+    a = cash_alert()
+    lead = (date(2027, 6, 9) - TODAY).days
+    past = [(lead + 3, 500), (lead - 20, 410), (lead - 40, 430)]  # last year it fell from 500 to 410 soon after
+    down = {"jet": {"latest": 2.95, "change_pct": -33.0, "as_of": "2026-12-08"}, "brent": {"latest": 61, "change_pct": -20.0}}
+    g = predict.analyze(a, 520, [], None, [], TODAY, past=past, fuel=down)
+    assert g and g["target"] == round(410 * 1.05)
+    assert any("Last year this route dipped" in r for r in g["reasons"]) and any("Jet fuel is $2.95" in r for r in g["reasons"])
+    # fuel alone (or rising last year) never makes a guess
+    assert predict.analyze(a, 520, [], None, [], TODAY, fuel=down) is None
+    rose = [(lead + 3, 400), (lead - 20, 480)]
+    assert predict.analyze(a, 520, [], None, [], TODAY, past=rose, fuel=down) is None
+    # US routes: past years' DOT average for the travel quarter
+    us = Alert(origin="SFO", destination="ORD", start_date="2027-06-09", end_date="2027-06-09", kind="cash",
+               cabin="economy", max_fees=400)
+    dot = [{"year": y, "quarter": 2, "fare": 240, "passengers": 100} for y in (2023, 2024, 2025)]
+    g = predict.analyze(us, 420, [], None, [], TODAY, dot=dot, fuel=down)
+    assert g and g["target"] == 264 and any("US DOT" in r for r in g["reasons"])
+
+
+def test_route_history_survives_alert_and_dedupes_per_day():
+    a = cash_alert("2026-06-10")
+    predict.record(a, 500, today=date(2026, 3, 1)); predict.record(a, 450, today=date(2026, 3, 1))
+    predict.record(a, 400, today=date(2026, 4, 1))
+    db.delete_alert(a.id)
+    b = cash_alert("2027-06-09")
+    rows = predict.last_year(b, date(2027, 3, 1))
+    assert sorted(v for _, v in rows) == [400, 450]

@@ -6,7 +6,7 @@ from tracker import config
 config.SEATS_AERO_API_KEY = config.SERPAPI_API_KEY = ""
 config.SMTP_USER = config.SMTP_PASSWORD = ""
 config.ADMIN_EMAILS = ["owner@example.com"]
-config.PREDICTION_NEWS = False  # no network in tests
+config.PREDICTION_NEWS = config.PREDICTION_MARKET_DATA = False  # no network in tests
 config.DB_PATH = os.environ["TRACKER_DB"]
 from tracker import auth, db
 from tracker.app import app

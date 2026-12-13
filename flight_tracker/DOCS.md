@@ -14,13 +14,17 @@ Alerts for award seats (points), cheap cash fares and hotels. Invite-only accoun
 - **serpapi_check_hours**: how often cash-fare and hotel searches run per alert (default 24 = daily).
   SerpApi's free plan is 250 searches/month; each cash alert uses up to 7 searches per check (one per date) and each hotel watch uses 1.
 - **prediction_news**: read free Google News headlines (once a day per destination) to help price predictions. Turn off to use price data only.
+- **prediction_market_data**: use free outside data in predictions: jet fuel and Brent oil prices (FRED, daily) and past years' average fares for US routes (US DOT, monthly). Turn off to skip.
 - **prediction_keep_days**: how long a finished prediction stays on screen with its "came true" or "didn't pan out" banner (default 14).
 
 ## Price predictions
 The tracker sometimes guesses that a watched route will get cheaper soon, and shows it under **Price outlook**
 with a clear "Prediction" label. Guesses come from Google Flights' typical price range (free with each SerpApi
-cash search), prices the tracker has seen itself, yearly sale seasons and recent headlines. It never makes a
-guess from seasons or news alone. Each guess has a deadline; afterwards it's marked as came true or didn't pan
+cash search), prices the tracker has seen itself, what the same route did at the same time last year (the
+tracker keeps this history even after an alert is deleted), past years' average fares for US routes (US DOT),
+jet fuel and oil price trends, yearly sale seasons and recent headlines. It never makes a guess from seasons,
+fuel or news alone; those only raise or lower confidence. There's no free source of past international fares,
+so for international routes the "last year" comparison starts working a year after the tracker starts watching. Each guess has a deadline; afterwards it's marked as came true or didn't pan
 out, stays up for a while, then disappears. No extra paid searches are used.
 
 Everything is stored in this app's own data folder, so it's included in Home Assistant backups.

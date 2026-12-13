@@ -19,7 +19,8 @@ With no keys set, every source returns **sample data** so you can try the app.
 
 ## Price predictions
 "Price outlook" flags watched routes that may get cheaper soon, always labelled as a prediction with the reasons
-(Google Flights' usual price range, prices we've seen, sale seasons, headlines). If the price hits the target it's
+(Google Flights' usual price range, prices we've seen, the same route last year, US DOT past-year fares for US
+routes, jet fuel and oil trends from FRED, sale seasons, headlines). If the price hits the target it's
 marked as came true; if the deadline passes first it shows a "didn't pan out" banner for `PREDICTION_KEEP_DAYS`
 (default 14) and then retires. See `tracker/predict.py`.
 

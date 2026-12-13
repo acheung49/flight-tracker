@@ -48,11 +48,25 @@ def lowest(alert: Alert, found: list[Deal]) -> float | None:
 
 # ---- storage ----------------------------------------------------------------------------------
 
-def record(alert: Alert, current: float | None, insights: list[tuple[str, dict]] | None = None):
+def route_key(alert: Alert) -> str:
+    """Same trip next year gets the same key, even if the alert is deleted and made again."""
+    return f"{alert.origin}>{alert.destination}|{alert.kind}|{alert.cabin}|{alert.travelers}"
+
+
+def record(alert: Alert, current: float | None, insights: list[tuple[str, dict]] | None = None,
+           today: date | None = None):
     with db.conn() as c:
         if current is not None:
             c.execute("INSERT INTO price_history(alert_id, observed_at, value, unit) VALUES(?,?,?,?)",
                       (alert.id, db.now(), current, unit_for(alert)))
+            key, day = route_key(alert), (today or date.today()).isoformat()
+            row = c.execute("SELECT rowid, value FROM route_prices WHERE route=? AND observed_on=? AND travel_date=?",
+                            (key, day, alert.start_date)).fetchone()
+            if row:  # one row per day: keep the day's lowest
+                c.execute("UPDATE route_prices SET value=? WHERE rowid=?", (min(row["value"], current), row["rowid"]))
+            else:
+                c.execute("INSERT INTO route_prices(route, observed_on, travel_date, value) VALUES(?,?,?,?)",
+                          (key, day, alert.start_date, current))
         for day, data in insights or []:
             c.execute("INSERT OR REPLACE INTO price_insights(alert_id, day, data, fetched_at) VALUES(?,?,?,?)",
                       (alert.id, day, json.dumps(data), db.now()))
@@ -72,6 +86,16 @@ def insights_for(alert_id: int) -> dict | None:
     return json.loads(row["data"]) if row else None
 
 
+def last_year(alert: Alert, today: date) -> list[tuple[int, float]]:
+    """(days before travel, price) seen for this route last year, for travel within 3 weeks of the same date."""
+    t = date.fromisoformat(alert.start_date)
+    lo, hi = (t - timedelta(days=365 + 21)).isoformat(), (t - timedelta(days=365 - 21)).isoformat()
+    with db.conn() as c:
+        rows = c.execute("SELECT observed_on, travel_date, value FROM route_prices WHERE route=? AND travel_date BETWEEN ? AND ?",
+                         (route_key(alert), lo, hi)).fetchall()
+    return [((date.fromisoformat(r["travel_date"]) - date.fromisoformat(r["observed_on"])).days, r["value"]) for r in rows]
+
+
 def news_query(alert: Alert) -> str:
     from .providers.serpapi import CITY
     from . import airports
@@ -83,7 +107,10 @@ def news_query(alert: Alert) -> str:
 # ---- the guess itself (pure, easy to test) ------------------------------------------------------
 
 def analyze(alert: Alert, current: float | None, hist: list[tuple[str, float]], insights: dict | None,
-            news: list[dict], today: date | None = None) -> dict | None:
+            news: list[dict], today: date | None = None, past: list[tuple[int, float]] | None = None,
+            dot: list[dict] | None = None, fuel: dict | None = None) -> dict | None:
+    """past: this route last year as (days before travel, price). dot: US DOT quarterly fares.
+    fuel: jet fuel / Brent trends. Only real price data (Google, ours, last year, DOT) can start a guess."""
     today = today or date.today()
     unit = unit_for(alert)
     if current is None:
@@ -141,7 +168,58 @@ def analyze(alert: Alert, current: float | None, hist: list[tuple[str, float]], 
                 continue
             break
 
-    # 4. News nudges the score; it never makes a prediction on its own
+    lead = (travel - today).days
+
+    # 4. Same time last year (the tracker's own history; grows as it runs)
+    ahead = [v for days, v in past or [] if lead - 60 <= days < lead]
+    same = [v for days, v in past or [] if lead <= days <= lead + 14]
+    if ahead:
+        low_ahead = min(ahead)
+        if low_ahead <= current * 0.9:
+            score += 1
+            price_signal = price_signal or float(round(low_ahead * 1.05))
+            ends.append(today + timedelta(days=60))
+            reasons.append(f"Last year this route dipped to {fmt(low_ahead, unit)} in the two months that followed "
+                           f"this point before a similar travel date.")
+        elif same and low_ahead >= min(same) * 1.1:
+            score -= 1
+            reasons.append("Last year, prices for a similar date only went up from this point.")
+
+    # 5. Past years' average fares from US DOT (US routes, economy cash only)
+    if unit == "usd" and alert.cabin == "economy" and dot:
+        from . import market
+        qa = market.quarter_average(dot, (travel.month - 1) // 3 + 1)
+        if qa:
+            per_trip = qa["fare"] * alert.travelers
+            if current >= per_trip * 1.25:
+                score += 1
+                price_signal = price_signal or float(round(per_trip * 1.1))
+                ends.append(today + timedelta(days=45))
+                reasons.append(f"In past years ({qa['years']}), people paid about {fmt(qa['fare'], unit)} one way on average "
+                               f"for {qa['quarter_name']} trips on this route (US DOT). Today's price is well above that.")
+            elif current <= per_trip * 0.85:
+                score -= 1
+                reasons.append(f"Today's price is already below what people paid on average in past years "
+                               f"({fmt(qa['fare'], unit)} one way, {qa['years']}, US DOT).")
+
+    # 6. Fuel prices nudge the score
+    jet = (fuel or {}).get("jet")
+    brent = (fuel or {}).get("brent")
+    if jet:
+        oil = f" Brent crude is ${brent['latest']:,.0f} a barrel ({brent['change_pct']:+.0f}%)." if brent else ""
+        word = "surcharges on award tickets" if unit == "pts" else "fares"
+        if jet["change_pct"] <= -10:
+            score += 1
+            reasons.append(f"Jet fuel is ${jet['latest']:.2f} a gallon, down {abs(jet['change_pct']):.0f}% over 3 months, "
+                           f"which tends to ease {word} over time.{oil}")
+        elif jet["change_pct"] >= 10:
+            score -= 1
+            reasons.append(f"Jet fuel is ${jet['latest']:.2f} a gallon, up {jet['change_pct']:.0f}% over 3 months, "
+                           f"which can push {word} up.{oil}")
+        else:
+            reasons.append(f"Jet fuel is ${jet['latest']:.2f} a gallon, about flat over 3 months.{oil}")
+
+    # 7. News nudges the score; it never makes a prediction on its own
     recent = [n for n in news if n.get("published", "") >= (today - timedelta(days=30)).isoformat()]
     down = [n for n in recent if n.get("signal") == -1]
     up = [n for n in recent if n.get("signal") == 1]
@@ -175,7 +253,7 @@ def update(alert: Alert, current: float | None, insights: list[tuple[str, dict]]
            today: date | None = None) -> dict | None:
     """Called after every check. Returns a newly made prediction (to email about), if any."""
     today = today or date.today()
-    record(alert, current, insights)
+    record(alert, current, insights, today)
     unit = unit_for(alert)
     with db.conn() as c:
         for p in c.execute("SELECT * FROM predictions WHERE alert_id=? AND status='open'", (alert.id,)).fetchall():
@@ -195,8 +273,11 @@ def update(alert: Alert, current: float | None, insights: list[tuple[str, dict]]
                      ).fetchone():
             return None
     from . import news as news_mod
+    from . import market
     guess = analyze(alert, current, history(alert.id), insights_for(alert.id) if unit == "usd" else None,
-                    news_mod.headlines(news_query(alert)), today)
+                    news_mod.headlines(news_query(alert)), today, past=last_year(alert, today),
+                    dot=market.dot_history(alert.origin, alert.destination) if unit == "usd" else None,
+                    fuel=market.fuel())
     if not guess:
         return None
     with db.conn() as c:

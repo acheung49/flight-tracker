@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS group_members (
   group_id INTEGER, email TEXT, added_by INTEGER, added_at TEXT, PRIMARY KEY (group_id, email));
 CREATE TABLE IF NOT EXISTS price_history (id INTEGER PRIMARY KEY, alert_id INTEGER, observed_at TEXT, value REAL, unit TEXT);
 CREATE TABLE IF NOT EXISTS price_insights (alert_id INTEGER, day TEXT, data TEXT, fetched_at TEXT, PRIMARY KEY (alert_id, day));
+CREATE TABLE IF NOT EXISTS route_prices (route TEXT, observed_on TEXT, travel_date TEXT, value REAL);
+CREATE INDEX IF NOT EXISTS route_prices_route ON route_prices(route, travel_date);
 CREATE TABLE IF NOT EXISTS news_cache (query TEXT PRIMARY KEY, fetched_at TEXT, data TEXT);
 CREATE TABLE IF NOT EXISTS predictions (
   id INTEGER PRIMARY KEY, alert_id INTEGER, created_at TEXT, window_end TEXT, unit TEXT, baseline REAL, target REAL,

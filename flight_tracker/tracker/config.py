@@ -62,3 +62,4 @@ SESSION_DAYS = int(os.getenv("SESSION_DAYS", "365"))
 # Price predictions
 PREDICTION_NEWS = os.getenv("PREDICTION_NEWS", "true").lower() not in ("0", "false", "no")
 PREDICTION_KEEP_DAYS = int(os.getenv("PREDICTION_KEEP_DAYS", "14"))  # how long a finished prediction stays up
+PREDICTION_MARKET_DATA = os.getenv("PREDICTION_MARKET_DATA", "true").lower() not in ("0", "false", "no")  # fuel + DOT fares
