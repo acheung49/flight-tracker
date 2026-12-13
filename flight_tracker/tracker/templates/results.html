@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_macros.html" import route, carrier, price %}{% block body %}
+{% extends "base.html" %}{% from "_macros.html" import route, carrier, price, prediction %}{% block body %}
 <div class="card"><div class="body">
  <div class="summary">
   <div style="flex:1;min-width:240px">
@@ -14,6 +14,8 @@
   </div>
  </div>
 </div></div>
+
+{% for p in predictions %}{{ prediction(p) }}{% endfor %}
 
 <div class="section-title"><h2>Flights</h2><span class="muted">{{ flights|length }} match{{ 'es' if flights|length != 1 }} · cheapest first</span></div>
 <div class="list">

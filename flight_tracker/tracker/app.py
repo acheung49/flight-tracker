@@ -10,7 +10,7 @@ from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from . import airports, auth, config, db, runner
+from . import predict, airports, auth, config, db, runner
 from .models import Alert, CABINS
 from .notify import describe
 
@@ -400,6 +400,7 @@ def home(request: Request):
     groups = {g["id"]: g for g in db.groups_for(user["email"])}
     return page(request, "index.html", {"groups": groups, "can_change": {a.id: can_change(user, a) for a, _ in alerts},
         "alerts": alerts, "best": best, "airport_options": airports.options(), "today": date.today().isoformat(),
+        "predictions": predict.visible([a.id for a, _ in alerts]), "alert_by_id": {a.id: a for a, _ in alerts},
         "sample_mode": not config.SEATS_AERO_API_KEY or not config.SERPAPI_API_KEY,
     })
 
@@ -525,7 +526,7 @@ def alert_results(request: Request, alert_id: int):
     hotels = sorted([r for r in rows if r[1].kind == "hotel"], key=lambda r: r[1].price_cash or 0)
     group = db.get_group(a.group_id) if a.group_id else None
     return page(request, "results.html", {"a": a, "flights": flights, "hotels": hotels, "group": group,
-                                          "editable": can_change(user, a)})
+                                          "editable": can_change(user, a), "predictions": predict.visible([a.id])})
 
 
 @app.get("/deals/{deal_id}", response_class=HTMLResponse)

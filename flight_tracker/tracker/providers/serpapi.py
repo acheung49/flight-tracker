@@ -22,10 +22,14 @@ def _days(alert: Alert, limit: int = 7):
     return [(d0 + timedelta(days=i)).isoformat() for i in range(n)]
 
 
-def find_cash_deals(alert: Alert) -> list[Deal]:
+def find_cash_deals(alert: Alert, insights: list | None = None) -> list[Deal]:
+    """insights, if given, collects (date, Google price_insights) pairs that come back with each search."""
     if not config.SERPAPI_API_KEY:
-        from .mock import mock_cash_deals
-        return mock_cash_deals(alert)
+        from .mock import mock_cash_deals, mock_insights
+        deals = mock_cash_deals(alert)
+        if insights is not None:
+            insights.extend(mock_insights(alert, deals))
+        return deals
     deals = []
     with httpx.Client(timeout=60) as c:
         for day in _days(alert):
@@ -38,6 +42,8 @@ def find_cash_deals(alert: Alert) -> list[Deal]:
             if alert.airline_list():
                 params["include_airlines"] = ",".join(alert.airline_list())
             body = c.get(URL, params=params).raise_for_status().json()
+            if insights is not None and body.get("price_insights"):
+                insights.append((day, body["price_insights"]))
             for f in body.get("best_flights", []) + body.get("other_flights", []):
                 legs = f.get("flights", [])
                 if not legs:

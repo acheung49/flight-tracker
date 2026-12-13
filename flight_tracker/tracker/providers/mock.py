@@ -66,6 +66,19 @@ def mock_cash_deals(alert: Alert) -> list[Deal]:
     return deals
 
 
+def mock_insights(alert: Alert, deals: list[Deal]) -> list[tuple[str, dict]]:
+    """Sample Google-style price insights: today's price reads as a bit high, with a dip 3 weeks ago."""
+    import time
+    if not deals:
+        return []
+    day = min(d.date for d in deals)
+    low = min(d.price_cash for d in deals)
+    now = int(time.time())
+    hist = [[now - (60 - i) * 86400, round(low * (0.8 + 0.25 * abs(((i * 7) % 20) - 10) / 10))] for i in range(60)]
+    return [(day, {"lowest_price": low, "price_level": "high",
+                   "typical_price_range": [round(low * 0.72), round(low * 0.88)], "price_history": hist})]
+
+
 def mock_hotel_deals(alert: Alert) -> list[Deal]:
     from .serpapi import CITY, stay_dates
     d = alert.destination.split(",")[0].strip().upper()

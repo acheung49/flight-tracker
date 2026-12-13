@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_macros.html" import route %}{% block body %}
+{% extends "base.html" %}{% from "_macros.html" import route, prediction %}{% block body %}
 <section class="hero">
  <h1>{% if user.name %}Hi {{ user.name.split(' ')[0] }}, w{% else %}W{% endif %}here to <span>next</span>?</h1>
  <p class="muted" style="font-size:16px;margin:0">Tell us the trip. We'll keep watching and email you when a good deal shows up.</p>
@@ -14,6 +14,11 @@
 </section>
 
 {% if sample_mode and user.is_admin %}<p class="note" style="margin-top:20px">Some API keys aren't set yet, so those results are <b>sample data</b>. Add them in the app's Configuration.</p>{% endif %}
+
+{% if predictions %}
+<div class="section-title"><h2>Price outlook</h2><span class="muted">Predictions, not promises</span></div>
+<div class="predicts">{% for p in predictions %}{{ prediction(p, alert_by_id.get(p.alert_id)) }}{% endfor %}</div>
+{% endif %}
 
 <div class="section-title"><h2>Your alerts</h2>{% if alerts %}<span class="muted">{{ alerts|length }} watching</span>{% endif %}</div>
 {% if not alerts %}

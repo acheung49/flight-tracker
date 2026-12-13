@@ -17,6 +17,12 @@ hotel nightly budget, minimum rating, city and its own check-in/check-out dates.
 
 With no keys set, every source returns **sample data** so you can try the app.
 
+## Price predictions
+"Price outlook" flags watched routes that may get cheaper soon, always labelled as a prediction with the reasons
+(Google Flights' usual price range, prices we've seen, sale seasons, headlines). If the price hits the target it's
+marked as came true; if the deadline passes first it shows a "didn't pan out" banner for `PREDICTION_KEEP_DAYS`
+(default 14) and then retires. See `tracker/predict.py`.
+
 ## Buying on approval
 No airline or loyalty program offers a public API for booking awards, so this app **never buys or redeems anything**.
 Each deal has an **Approve** step: you tick a box naming the exact flights, the approval is logged, and the

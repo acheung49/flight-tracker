@@ -40,6 +40,27 @@ def send_group_invite(to: str, inviter: str, group_name: str) -> bool:
     return True
 
 
+def send_prediction(alert: Alert, guess: dict, to: list[str], group_name: str = "") -> bool:
+    """One email when a new prediction is made. Always says plainly that it's a guess."""
+    route = alert.name or f"{alert.origin} → {alert.destination}"
+    subject = f"🔮 Prediction: {route} {guess['headline'][0].lower() + guess['headline'][1:]}"
+    if group_name:
+        subject += f" [{group_name}]"
+    body = "\n".join([
+        "This is a PREDICTION, not a deal. Prices may not drop.", "",
+        guess["headline"] + f" ({guess['confidence']} confidence).", "", "Why we think so:",
+        *[f"• {r}" for r in guess["reasons"]],
+        *([""] + ["News:"] + [f"• {n['title']}" for n in guess["news"]] if guess["news"] else []), "",
+        f"See it: {config.BASE_URL}/alerts/{alert.id}",
+        "We'll keep checking and tell you on the alert's page whether it came true."])
+    if not (alert.notify_email and config.SMTP_USER and config.SMTP_PASSWORD and to):
+        print(f"[prediction for alert {alert.id}] {subject}")
+        return False
+    for r in to:
+        _smtp_send(r, subject, body)
+    return True
+
+
 def send(alert: Alert, new: list[tuple[int, Deal]], to_email: str | list[str] = "", is_admin: bool = True,
          group_name: str = "") -> list[str]:
     """Email goes to the alert's owner. Phone push and SMS use the site owner's

@@ -186,3 +186,20 @@ tr:last-child td{border-bottom:0}
 a.card.group-row{display:block;text-decoration:none;color:inherit;margin:0;transition:transform .12s, box-shadow .12s}
 a.card.group-row:hover{transform:translateY(-1px)}
 .groupchip{margin-bottom:6px;text-decoration:none;width:fit-content}
+/* price predictions */
+.predicts{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}
+.card.predict{overflow:hidden;margin:0 0 14px}
+.predicts .card.predict{margin:0}
+.chip.violet{background:#efe9ff;color:#6b3fd4}
+:root[data-theme="dark"] .chip.violet{background:#2d2547;color:#c4b2ff}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .chip.violet{background:#2d2547;color:#c4b2ff}}
+.phead{font-size:19px;font-weight:800;color:var(--ink);letter-spacing:-.01em}
+.pnums{display:flex;gap:18px;flex-wrap:wrap;margin:10px 0 4px}
+.pnums div{display:flex;flex-direction:column}.pnums b{font-size:17px;color:var(--ink)}
+.card.predict details summary{cursor:pointer;color:var(--primary);font-weight:600;font-size:14px;margin-top:8px}
+.card.predict ul{margin:6px 0 0;padding-left:18px}.card.predict li{margin:3px 0}
+.pbanner{padding:10px 16px;font-size:14px;font-weight:600}
+.pbanner.good{background:var(--good-soft);color:var(--good)}
+.pbanner.warn{background:var(--warn-soft);border-bottom:1px solid var(--warn-line)}
+.card.predict.missed .body{opacity:.75}
+.pfor{display:block;font-size:13px;font-weight:600;color:var(--ink-2);text-decoration:none;margin-bottom:4px}

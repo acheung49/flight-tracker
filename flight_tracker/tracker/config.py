@@ -58,3 +58,7 @@ GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
 GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "")
 SMTP_FROM_NAME = os.getenv("SMTP_FROM_NAME", "Flight Tracker")
 SESSION_DAYS = int(os.getenv("SESSION_DAYS", "365"))
+
+# Price predictions
+PREDICTION_NEWS = os.getenv("PREDICTION_NEWS", "true").lower() not in ("0", "false", "no")
+PREDICTION_KEEP_DAYS = int(os.getenv("PREDICTION_KEEP_DAYS", "14"))  # how long a finished prediction stays up

@@ -19,3 +19,23 @@
 {%- if d.price_points -%}<b>{{ '{:,}'.format(d.price_points) }} pts</b><span>+ ${{ '%.0f'|format(d.price_cash or 0) }} fees</span>
 {%- else -%}<b>${{ '{:,.0f}'.format(d.price_cash or 0) }}</b><span>{{ 'per night' if d.kind == 'hotel' else 'total' }}</span>{%- endif -%}
 {%- endmacro %}
+
+{% macro prediction(p, a=None) -%}
+<article class="card predict {{ p.status }}">
+ {% if p.status == 'hit' %}<div class="pbanner good">✓ This prediction came true. The price reached {{ '{:,.0f} pts'.format(p.best_seen) if p.unit == 'pts' else '${:,.0f}'.format(p.best_seen) }}{% if p.best_seen_at %} on {{ p.best_seen_at[:10]|nice_date }}{% endif %}. Check the deals before it changes.</div>
+ {% elif p.status == 'missed' %}<div class="pbanner warn">This prediction didn't pan out. The price didn't reach {{ '{:,.0f} pts'.format(p.target) if p.unit == 'pts' else '${:,.0f}'.format(p.target) }} by {{ p.window_end|nice_date }}{% if p.best_seen %} (the lowest we saw was {{ '{:,.0f} pts'.format(p.best_seen) if p.unit == 'pts' else '${:,.0f}'.format(p.best_seen) }}){% endif %}. We'll take this down on {{ p.retires_on|nice_date }}.</div>{% endif %}
+ <div class="body">
+  <div class="row" style="gap:8px;margin-bottom:8px"><span class="chip violet">🔮 Prediction</span><span class="chip">{{ p.confidence|title }} confidence</span>
+</div>
+  {% if a %}<a class="pfor" href="/alerts/{{ a.id }}">{{ a.name or (a.origin.split(',')[0] ~ ' → ' ~ a.destination.split(',')[0]) }} ›</a>{% endif %}
+  <div class="phead">{{ p.headline }}</div>
+  <div class="pnums"><div><span class="muted small">When we guessed</span><b>{{ '{:,.0f} pts'.format(p.baseline) if p.unit == 'pts' else '${:,.0f}'.format(p.baseline) }}</b></div>
+   <div><span class="muted small">Could reach</span><b>{{ '{:,.0f} pts'.format(p.target) if p.unit == 'pts' else '${:,.0f}'.format(p.target) }}</b></div>
+   <div><span class="muted small">Lowest since</span><b>{{ ('{:,.0f} pts'.format(p.best_seen) if p.unit == 'pts' else '${:,.0f}'.format(p.best_seen)) if p.best_seen else '–' }}</b></div></div>
+  <details><summary>Why we think so</summary><ul class="small">{% for r in p.reasons %}<li>{{ r }}</li>{% endfor %}</ul>
+   {% if p.news %}<div class="small muted" style="margin-top:6px">In the news:</div><ul class="small">{% for n in p.news %}<li><a href="{{ n.link }}" target="_blank" rel="noopener">{{ n.title }}</a>{% if n.published %} <span class="muted">· {{ n.published|nice_date }}</span>{% endif %}</li>{% endfor %}</ul>{% endif %}
+  </details>
+  <p class="hint" style="margin:8px 0 0">This is a guess from past prices and news, not a promise. Prices can go up instead. {% if p.status == 'open' %}We'll keep checking until {{ p.window_end|nice_date }}.{% endif %}</p>
+ </div>
+</article>
+{%- endmacro %}

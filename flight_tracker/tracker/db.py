@@ -19,6 +19,13 @@ CREATE TABLE IF NOT EXISTS invites (email TEXT PRIMARY KEY, invited_by INTEGER, 
 CREATE TABLE IF NOT EXISTS trip_groups (id INTEGER PRIMARY KEY, name TEXT NOT NULL, owner_id INTEGER, created_at TEXT);
 CREATE TABLE IF NOT EXISTS group_members (
   group_id INTEGER, email TEXT, added_by INTEGER, added_at TEXT, PRIMARY KEY (group_id, email));
+CREATE TABLE IF NOT EXISTS price_history (id INTEGER PRIMARY KEY, alert_id INTEGER, observed_at TEXT, value REAL, unit TEXT);
+CREATE TABLE IF NOT EXISTS price_insights (alert_id INTEGER, day TEXT, data TEXT, fetched_at TEXT, PRIMARY KEY (alert_id, day));
+CREATE TABLE IF NOT EXISTS news_cache (query TEXT PRIMARY KEY, fetched_at TEXT, data TEXT);
+CREATE TABLE IF NOT EXISTS predictions (
+  id INTEGER PRIMARY KEY, alert_id INTEGER, created_at TEXT, window_end TEXT, unit TEXT, baseline REAL, target REAL,
+  best_seen REAL, best_seen_at TEXT, confidence TEXT, headline TEXT, reasons TEXT, news TEXT,
+  status TEXT DEFAULT 'open', resolved_at TEXT, notified INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS login_tokens (token_hash TEXT PRIMARY KEY, email TEXT, expires_at TEXT, used INTEGER DEFAULT 0);
 """
 
@@ -101,6 +108,8 @@ def list_alerts(user_id: int | None = None) -> list[tuple[Alert, str | None]]:
 def delete_alert(alert_id: int):
     with conn() as c:
         c.execute("DELETE FROM alerts WHERE id=?", (alert_id,))
+        for t in ("price_history", "price_insights", "predictions"):
+            c.execute(f"DELETE FROM {t} WHERE alert_id=?", (alert_id,))
         c.execute("DELETE FROM deals WHERE alert_id=?", (alert_id,))
 
 

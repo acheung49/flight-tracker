@@ -6,6 +6,7 @@ from tracker import config
 config.SEATS_AERO_API_KEY = config.SERPAPI_API_KEY = ""
 config.SMTP_USER = config.SMTP_PASSWORD = ""
 config.ADMIN_EMAILS = ["owner@example.com"]
+config.PREDICTION_NEWS = False  # no network in tests
 config.DB_PATH = os.environ["TRACKER_DB"]
 from tracker import auth, db
 from tracker.app import app
@@ -123,7 +124,7 @@ def test_serpapi_checked_once_a_day_unless_forced(monkeypatch):
     from tracker import runner
     from tracker.providers import serpapi
     calls = []
-    monkeypatch.setattr(serpapi, "find_cash_deals", lambda a: calls.append("cash") or [])
+    monkeypatch.setattr(serpapi, "find_cash_deals", lambda a, insights=None: calls.append("cash") or [])
     monkeypatch.setattr(serpapi, "find_hotel_deals", lambda a: calls.append("hotel") or [])
     owner = db.user_by_email("owner@example.com")
     from tracker.models import Alert
