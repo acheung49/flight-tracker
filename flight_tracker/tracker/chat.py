@@ -8,7 +8,7 @@ import threading
 from collections import defaultdict, deque
 from datetime import date
 from datetime import timedelta
-from . import airports, config, db, predict
+from . import airports, budget, config, db, predict
 from .models import Alert, CABINS
 
 # Models where Anthropic's server-side refusal fallback is available.
@@ -54,30 +54,17 @@ def enabled() -> bool:
     return bool(config.ANTHROPIC_API_KEY) and config.CLAUDE_DAILY_MESSAGES > 0
 
 
-# ---- daily cap (stored in api_usage with the date in the month column) --------------------------
-
-def _used(provider: str) -> int:
-    with db.conn() as c:
-        row = c.execute("SELECT count FROM api_usage WHERE provider=? AND month=?",
-                        (provider, date.today().isoformat())).fetchone()
-    return row["count"] if row else 0
-
-
-def _spend(provider: str):
-    with db.conn() as c:
-        c.execute("""INSERT INTO api_usage(provider, month, count) VALUES(?,?,1)
-                     ON CONFLICT(provider, month) DO UPDATE SET count=count+1""", (provider, date.today().isoformat()))
-
+# ---- daily caps (counted in budget.py) ----------------------------------------------------------
 
 def used_today() -> int:
-    return _used("claude")
+    return budget.used_today("claude")
 
 
 def _allowed(author_id: str) -> str | None:
     """None if this reply fits the caps, else the message to send instead."""
     if used_today() >= config.CLAUDE_DAILY_MESSAGES:
         return "I've hit today's chat limit, so I'm taking a break until tomorrow. Deal posts keep coming."
-    if author_id and _used(f"claude:{author_id}") >= config.CLAUDE_PERSON_DAILY:
+    if author_id and budget.used_today(f"claude:{author_id}") >= config.CLAUDE_PERSON_DAILY:
         return "You've used up your questions for today. Try again tomorrow!"
     return None
 
@@ -222,12 +209,12 @@ def search_flights(args: dict) -> dict:
             found = cash.find_cash_deals(alert)  # sample data
         else:
             found = travelpayouts.find_cash_deals(alert) if travelpayouts.supports(alert) else []
-            if _used("claude_paid") < config.CLAUDE_PAID_SEARCHES:
+            if budget.used_today("claude_paid") < config.CLAUDE_PAID_SEARCHES:
                 one = Alert(**{**alert.as_dict(), "end_date": alert.start_date})
                 errors: list = []
                 live = cash.live_only(cash.find_cash_deals(one, errors=errors, paid=True))
                 if live:
-                    _spend("claude_paid")
+                    budget.spend_today("claude_paid")
                 found = cash.dedupe(found + live)
                 if not live and not errors:
                     notes.append("Live Google search is out of monthly budget; only cached fares shown.")
@@ -257,7 +244,6 @@ def search_flights(args: dict) -> dict:
 
 def search_hotels(args: dict) -> dict:
     from .providers import serpapi
-    from . import budget
     try:
         cin, cout = date.fromisoformat(args["check_in"]), date.fromisoformat(args["check_out"])
     except (KeyError, ValueError):
@@ -268,7 +254,7 @@ def search_hotels(args: dict) -> dict:
     if not city:
         return {"error": "Which city?"}
     if config.SERPAPI_API_KEY:
-        if _used("claude_paid") >= config.CLAUDE_PAID_SEARCHES:
+        if budget.used_today("claude_paid") >= config.CLAUDE_PAID_SEARCHES:
             return {"error": "Today's live-search allowance for the bot is used up. Try again tomorrow."}
         if budget.remaining("serpapi") <= 0:
             return {"error": "This month's hotel search budget is used up."}
@@ -280,7 +266,7 @@ def search_hotels(args: dict) -> dict:
     try:
         if config.SERPAPI_API_KEY:
             budget.spend("serpapi")
-            _spend("claude_paid")
+            budget.spend_today("claude_paid")
         found = serpapi.find_hotel_deals(alert)
     except Exception as e:
         print("clawdbot hotel search error:", e)
@@ -301,7 +287,7 @@ def _tools() -> list:
     if not config.CLAUDE_SEARCH:
         return []
     tools = [SEARCH_TOOL, HOTEL_TOOL]
-    if _used("claude_web") < config.CLAUDE_WEB_SEARCHES:
+    if budget.used_today("claude_web") < config.CLAUDE_WEB_SEARCHES:
         tools.append({"type": "web_search_20260318", "name": "web_search", "max_uses": 2})
     return tools
 
@@ -347,8 +333,8 @@ def reply(text: str, channel_id: str, author: str = "", author_id: str = "") -> 
             if container and getattr(container, "id", None):
                 kwargs["container"] = container.id  # web search filtering runs in a container; keep it across rounds
             web = getattr(getattr(getattr(resp, "usage", None), "server_tool_use", None), "web_search_requests", 0) or 0
-            for _w in range(int(web)):
-                _spend("claude_web")
+            if web:
+                budget.spend_today("claude_web", int(web))
             if resp.stop_reason == "pause_turn":  # server-side search paused: send the turn back unchanged
                 messages = messages + [{"role": "assistant", "content": resp.content}]
                 continue
@@ -372,9 +358,9 @@ def reply(text: str, channel_id: str, author: str = "", author_id: str = "") -> 
     except (anthropic.APIStatusError, anthropic.APIConnectionError) as e:
         print("clawdbot chat error:", e)
         return "I couldn't think that through just now. Try again in a bit."
-    _spend("claude")
+    budget.spend_today("claude")
     if author_id:
-        _spend(f"claude:{author_id}")
+        budget.spend_today(f"claude:{author_id}")
     if resp.stop_reason == "refusal":
         return "Sorry, I can't help with that one."
     answer = "".join(b.text for b in resp.content if b.type == "text").strip()

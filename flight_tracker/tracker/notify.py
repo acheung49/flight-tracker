@@ -127,7 +127,7 @@ def send_discord(alert: Alert, new: list[tuple[int, Deal]]):
     embeds = deal_embeds(new, alert.travelers)
     content = f"✈️ {len(new)} new deal{'s' if len(new) != 1 else ''}: **{alert.name or (alert.origin + ' → ' + alert.destination)}**"
     if len(new) > 10:
-        content += f" (showing 10, see the app for all)"
+        content += " (showing 10, see the app for all)"
     httpx.post(config.DISCORD_WEBHOOK_URL, json={"username": "Flight Tracker", "content": content,
                "embeds": embeds, "allowed_mentions": {"parse": []}}, timeout=20).raise_for_status()
 

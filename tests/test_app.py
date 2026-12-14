@@ -241,7 +241,7 @@ def test_trip_groups_shared_alerts(monkeypatch):
 
 
 def test_discord_group_key_link_post_and_stop(monkeypatch):
-    from tracker import discord_bot, notify, runner
+    from tracker import discord_bot, discord_gateway, notify, runner
     from tracker.models import Alert
     monkeypatch.setattr(config, "DISCORD_BOT_TOKEN", "bot-token")
     posts = []
@@ -251,12 +251,9 @@ def test_discord_group_key_link_post_and_stop(monkeypatch):
     gid = int(str(c.post("/groups", data={"name": "Tokyo crew"}, follow_redirects=True).url).rstrip("/").split("/")[-1])
     page = c.post(f"/groups/{gid}/key", follow_redirects=True).text
     key = discord_bot.KEY_RE.search(page).group(0)
-    api = TestClient(app)
-    secret = discord_bot.bot_secret()
-    body = {"key": f"here you go {key.lower()}", "channel_id": "123456789", "channel_name": "trip-chat"}
-    assert api.post("/api/discord/link", json=body).status_code == 403                         # needs the bot secret
-    r = api.post("/api/discord/link", json=body, headers={"X-Bot-Secret": secret})
-    assert r.status_code == 200 and r.json()["group"] == "Tokyo crew"
+    assert TestClient(app).post("/api/discord/link", json={"key": key}).status_code in (404, 405)  # old bridge is gone
+    link = lambda: discord_gateway.handle(f"here you go {key.lower()}", "123456789", "trip-chat", False)
+    assert "Tokyo crew" in link()
     assert "#trip-chat" in c.get(f"/groups/{gid}").text
     # a new shared-alert deal posts only the important flights (no hotels, no cached) to the linked channel
     monkeypatch.setattr(notify, "send", lambda *a, **k: [])
@@ -278,13 +275,12 @@ def test_discord_group_key_link_post_and_stop(monkeypatch):
     assert discord_bot.is_stop({"content": "<@42> stop", "mentions": [{"id": "42"}]}, "42")
     assert not discord_bot.is_stop({"content": "<@42> don't stop the deals", "mentions": [{"id": "42"}]}, "42")
     assert not discord_bot.is_stop({"content": "stop", "mentions": []}, "42")
-    r = api.post("/api/discord/stop", json={"channel_id": "123456789"}, headers={"X-Bot-Secret": secret})
-    assert "stopped" in r.json()["message"] and not discord_bot.links_for(gid)
+    assert "stopped" in discord_gateway.handle("<@42> stop", "123456789", "trip-chat", True) and not discord_bot.links_for(gid)
     # turning the key off: it can't link anymore
-    api.post("/api/discord/link", json=body, headers={"X-Bot-Secret": secret})
+    link()
     c.post(f"/groups/{gid}/key/revoke")
     assert not discord_bot.links_for(gid)
-    assert api.post("/api/discord/link", json=body, headers={"X-Bot-Secret": secret}).status_code == 404
+    assert "isn't valid" in link()
     # outsiders can't make keys for a group they're not in
     db.add_invite("nosy@example.com", None)
     assert client_for("nosy@example.com").post(f"/groups/{gid}/key").status_code == 404

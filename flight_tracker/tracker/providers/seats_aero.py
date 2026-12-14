@@ -7,7 +7,6 @@ from ..booking import award_link
 from ..models import Alert, Deal, Segment
 
 BASE = "https://seats.aero/partnerapi"
-CABIN_PREFIX = {"economy": "Y", "premium": "W", "business": "J", "first": "F"}
 
 
 def _cabins_at_or_above(cabin: str) -> list[str]:

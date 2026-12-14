@@ -110,16 +110,16 @@ def check(alert: Alert, force: bool = False) -> dict:
         try:
             channels = notify.send(alert, new, to_email=to, is_admin=bool(owner["is_admin"]) if owner else True,
                                    group_name=group["name"] if group else "")
-            if group:
-                from . import discord_bot
-                try:
-                    if discord_bot.post_group_deals(dict(group), alert, new):
-                        channels.append("discord-group")
-                except Exception as e:
-                    errors.append(f"discord group: {e}")
-            db.mark_notified([i for i, _ in new])
-        except Exception as e:
+        except Exception as e:  # an email problem shouldn't stop the Discord post
             errors.append(f"notify: {e}")
+        if group:
+            from . import discord_bot
+            try:
+                if discord_bot.post_group_deals(dict(group), alert, new):
+                    channels.append("discord-group")
+            except Exception as e:
+                errors.append(f"discord group: {e}")
+        db.mark_notified([i for i, _ in new])
     return {"alert": alert.id, "found": len(found), "matches": len(matches), "new": len(new),
             "notified": channels, "prediction": bool(guess), "errors": errors}
 

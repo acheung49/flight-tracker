@@ -13,7 +13,6 @@ import csv
 import io
 import json
 from datetime import date, datetime, timedelta, timezone
-from urllib.parse import quote
 import httpx
 from . import airports, config, db
 

@@ -6,14 +6,14 @@ import secrets
 import threading
 import time
 from contextlib import asynccontextmanager
-from datetime import date, timedelta
+from datetime import date
 from pathlib import Path
 from urllib.parse import quote
 from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, PlainTextResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from . import predict, airports, auth, chat, config, db, discord_bot, notify, runner
+from . import predict, airports, auth, budget, chat, config, db, discord_bot, notify, runner
 from .models import Alert, CABINS
 from .notify import describe
 
@@ -76,8 +76,7 @@ def _poller():
 
 
 def _stop_watcher():
-    """Every few minutes: look for "@clawdbot stop" in linked Discord channels (works with the PC off)."""
-    from . import discord_bot
+    """Every few minutes: look for "@clawdbot stop" in linked Discord channels (only when discord_gateway is off)."""
     while True:
         time.sleep(180)
         try:
@@ -100,10 +99,11 @@ async def lifespan(_):
     if config.CHECK_INTERVAL_MINUTES > 0:
         threading.Thread(target=_poller, daemon=True).start()
     if config.DISCORD_BOT_TOKEN:
-        threading.Thread(target=_stop_watcher, daemon=True).start()  # backup "stop" check over the REST API
-        if config.DISCORD_GATEWAY:
+        if config.DISCORD_GATEWAY:  # the built-in bot sees "@clawdbot stop" right away
             from . import discord_gateway
             discord_gateway.start(config.DISCORD_BOT_TOKEN)
+        else:  # another program runs the bot: check for "stop" over the REST API every few minutes
+            threading.Thread(target=_stop_watcher, daemon=True).start()
     yield
 
 app = FastAPI(title="Flight Tracker", lifespan=lifespan)
@@ -296,13 +296,12 @@ def people(request: Request):
     user = me(request)
     if not user["is_admin"]:
         raise HTTPException(404)
-    from . import budget
     return page(request, "people.html", {"users": db.list_users(), "invites": db.list_invites(), "usage": budget.summary(),
-                                         "bot_secret": discord_bot.bot_secret(), "bot_on": discord_bot.enabled(),
+                                         "bot_on": discord_bot.enabled(),
                                          "chat_on": chat.enabled(), "chat_model": config.CLAUDE_MODEL,
                                          "chat_used": chat.used_today(), "chat_limit": config.CLAUDE_DAILY_MESSAGES,
-                                         "chat_search": config.CLAUDE_SEARCH, "chat_paid": chat._used("claude_paid"),
-                                         "chat_paid_limit": config.CLAUDE_PAID_SEARCHES, "chat_web": chat._used("claude_web"),
+                                         "chat_search": config.CLAUDE_SEARCH, "chat_paid": budget.used_today("claude_paid"),
+                                         "chat_paid_limit": config.CLAUDE_PAID_SEARCHES, "chat_web": budget.used_today("claude_web"),
                                          "chat_web_limit": config.CLAUDE_WEB_SEARCHES})
 
 
@@ -442,38 +441,6 @@ def group_unlink(request: Request, group_id: int, channel_id: str = Form(...)):
 
 
 # ---- API for clawdbot (the Discord bot) -----------------------------------------------------------
-
-def _bot_auth(request: Request):
-    if not secrets.compare_digest(request.headers.get("x-bot-secret", ""), discord_bot.bot_secret()):
-        raise HTTPException(403, "bad bot secret")
-
-
-@app.post("/api/discord/link")
-async def api_discord_link(request: Request):
-    """Clawdbot saw a group key in a channel. Body: {"key": "FT-...", "channel_id": "...", "channel_name": "..."}."""
-    _bot_auth(request)
-    body = await request.json()
-    key = discord_bot.KEY_RE.search(str(body.get("key", "")).upper())
-    channel = str(body.get("channel_id", "")).strip()
-    if not key or not channel.isdigit():
-        return JSONResponse({"ok": False, "message": "That doesn't look like a group key."}, status_code=400)
-    g = discord_bot.link(key.group(0), channel, str(body.get("channel_name", ""))[:100])
-    if not g:
-        return JSONResponse({"ok": False, "message": "That key isn't valid or was turned off on the group page."},
-                            status_code=404)
-    return {"ok": True, "group": g["name"],
-            "message": f"Linked! I'll post important flight deals for {g['name']} here. Say \"@clawdbot stop\" to turn it off."}
-
-
-@app.post("/api/discord/stop")
-async def api_discord_stop(request: Request):
-    _bot_auth(request)
-    body = await request.json()
-    g = discord_bot.unlink(str(body.get("channel_id", "")).strip())
-    if not g:
-        return {"ok": True, "message": "This channel wasn't getting any trip deals."}
-    return {"ok": True, "message": f"Okay, I stopped posting {g['name']} deals here. Post the group key again to turn it back on."}
-
 
 @app.post("/groups/{group_id}/rename")
 def rename_group(request: Request, group_id: int, name: str = Form(...)):

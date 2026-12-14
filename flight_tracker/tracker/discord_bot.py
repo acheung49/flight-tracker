@@ -2,12 +2,12 @@
 
 How a channel gets linked:
   1. On the group page, someone makes a group key (FT-...). It's tied to that one group and can be revoked.
-  2. They post the key in a Discord channel where clawdbot is. Clawdbot (Claude Code on Alan's PC) sees it
-     and calls POST /api/discord/link with the key, the channel id and the bot secret.
-  3. From then on the tracker itself posts the group's important new flight deals to that channel through
-     Discord's API with the bot's token, so posts keep coming even when the PC is off.
-"@clawdbot stop" unlinks the channel. Clawdbot handles it right away through /api/discord/stop, and the
-tracker also checks linked channels every few minutes for it, so it works when the PC is off too."""
+  2. They post the key in a Discord channel where clawdbot is. The bot (discord_gateway.py, running inside
+     the tracker) sees it and links the channel.
+  3. From then on the tracker posts the group's important new flight deals to that channel through
+     Discord's API with the bot's token.
+"@clawdbot stop" unlinks the channel. If discord_gateway is turned off, poll_stops() checks linked channels
+for it every few minutes instead."""
 from __future__ import annotations
 import re
 import secrets
@@ -34,15 +34,6 @@ def _h() -> dict:
 def new_key() -> str:
     alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
     return "FT-" + "-".join("".join(secrets.choice(alphabet) for _ in range(4)) for _ in range(3))
-
-
-def bot_secret() -> str:
-    """Shared secret clawdbot sends with API calls (shown to admins on the People page)."""
-    s = db.get_setting("bot_api_secret")
-    if not s:
-        s = secrets.token_urlsafe(24)
-        db.set_setting("bot_api_secret", s)
-    return s
 
 
 def link(key: str, channel_id: str, channel_name: str = "") -> dict | None:

@@ -15,8 +15,7 @@
 <table>{% for u in usage %}<tr><td>{{ u.name }}</td><td class="muted small">{% if u.on and u.used == 'free' %}free, no monthly limit{% elif u.on %}{{ u.used }} of {{ u.limit }}{% else %}no key set{% endif %}</td></tr>{% endfor %}</table>
 <p class="hint">Change the monthly limits in the app's Configuration tab. When a source runs out, the next one takes over.</p></div></div>
 <div class="card"><div class="body"><h3>Clawdbot (Discord)</h3>
-{% if bot_on %}<p class="muted">Token is set, and the tracker runs clawdbot itself. You only need this secret if you later connect clawdbot through Claude Code (see docs/clawdbot.md). Don't share it.</p>
-<details><summary>Show bot secret</summary><code class="gkey">{{ bot_secret }}</code></details>
+{% if bot_on %}<p class="muted">Token is set, and the tracker runs clawdbot itself.</p>
 <p class="muted" style="margin-top:10px">{% if chat_on %}Chat is on: clawdbot answers @mentions with Claude ({{ chat_model }}). {{ chat_used }} of {{ chat_limit }} replies used today{% if chat_search %}, plus {{ chat_paid }} of {{ chat_paid_limit }} live flight/hotel searches and {{ chat_web }} of {{ chat_web_limit }} web searches{% endif %}.{% else %}Chat is off. Add an <b>anthropic_api_key</b> in Configuration so clawdbot can answer questions.{% endif %}</p>
 {% else %}<p class="muted">Add clawdbot's token as <b>discord_bot_token</b> in the app's Configuration to let groups post deals to Discord.</p>{% endif %}
 </div></div>

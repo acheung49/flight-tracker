@@ -23,13 +23,10 @@ and stops on "@clawdbot stop". It doesn't chat and it can't book or buy anything
 - New flight deals on the group's shared alerts (the cheapest 3 per check; never hotels or cached prices) post there.
 - `@clawdbot stop` turns it off for that channel. "Turn off key" on the group page disconnects every channel.
 
-## Optional: later running clawdbot from Claude Code instead
-If you ever run the same bot through Claude Code's Discord plugin, set **discord_gateway** to false so the two
-don't both answer. The tracker keeps posting deals either way, and Claude Code can link/stop channels with:
-
-    curl -s -X POST https://flights.travelerpathway.com/api/discord/link -H "X-Bot-Secret: <People page secret>" -H "Content-Type: application/json" -d '{"key":"FT-...","channel_id":"<chat_id>"}'
-    curl -s -X POST https://flights.travelerpathway.com/api/discord/stop -H "X-Bot-Secret: <People page secret>" -H "Content-Type: application/json" -d '{"channel_id":"<chat_id>"}'
-
+## If another program runs the same bot
+Set **discord_gateway** to false so the two don't both answer. The tracker keeps posting deals and checks
+linked channels for "@clawdbot stop" every few minutes, but new channels can only be linked while the
+built-in bot is on.
 
 ## Chat with Claude (optional, v0.12.0+)
 
