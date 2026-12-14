@@ -63,6 +63,10 @@ def conn() -> sqlite3.Connection:
         cols = {r["name"] for r in c.execute("PRAGMA table_info(approvals)")}
         if "user_id" not in cols:
             c.execute("ALTER TABLE approvals ADD COLUMN user_id INTEGER")
+        cols = {r["name"] for r in c.execute("PRAGMA table_info(email_prefs)")}
+        for col in ("alt_email", "alt_pending", "alt_token", "alt_expires", "alt_sent_at"):
+            if col not in cols:
+                c.execute(f"ALTER TABLE email_prefs ADD COLUMN {col} TEXT")
         c.commit()
         _ready.add(config.DB_PATH)
     return c
@@ -378,7 +382,52 @@ def set_deal_emails(email: str, on: bool):
 
 
 def opted_in(emails: list[str]) -> list[str]:
+    """Approved emails of people who turned deal emails on."""
     return [e for e in emails if e and wants_deal_emails(e)]
+
+
+def email_prefs(email: str) -> dict:
+    with conn() as c:
+        row = c.execute("SELECT * FROM email_prefs WHERE email=?", ((email or "").lower(),)).fetchone()
+    return dict(row) if row else {"email": (email or "").lower(), "deal_emails": 0}
+
+
+def deal_recipients(emails: list[str]) -> list[str]:
+    """Where deal emails actually go: each opted-in person's confirmed other address, else their approved one."""
+    out = []
+    for e in opted_in(emails):
+        addr = email_prefs(e).get("alt_email") or e
+        if addr not in out:
+            out.append(addr)
+    return out
+
+
+def _ensure_prefs(c, email: str):
+    c.execute("INSERT OR IGNORE INTO email_prefs(email, deal_emails, updated_at) VALUES(?,0,?)", (email, now()))
+
+
+def start_alt_email(email: str, alt: str, token_hash: str, expires: str):
+    with conn() as c:
+        _ensure_prefs(c, email.lower())
+        c.execute("UPDATE email_prefs SET alt_pending=?, alt_token=?, alt_expires=?, alt_sent_at=? WHERE email=?",
+                  (alt.lower(), token_hash, expires, now(), email.lower()))
+
+
+def confirm_alt_email(token_hash: str) -> str | None:
+    """Make the pending address the delivery address. Returns it, or None if the link is wrong or expired."""
+    with conn() as c:
+        row = c.execute("SELECT * FROM email_prefs WHERE alt_token=? AND alt_expires>=?", (token_hash, now())).fetchone()
+        if not row or not row["alt_pending"]:
+            return None
+        c.execute("UPDATE email_prefs SET alt_email=alt_pending, alt_pending=NULL, alt_token=NULL, alt_expires=NULL, "
+                  "updated_at=? WHERE email=?", (now(), row["email"]))
+        return row["alt_pending"]
+
+
+def clear_alt_email(email: str):
+    with conn() as c:
+        c.execute("UPDATE email_prefs SET alt_email=NULL, alt_pending=NULL, alt_token=NULL, alt_expires=NULL WHERE email=?",
+                  (email.lower(),))
 
 
 def approvals_for_deal(deal_id: int):

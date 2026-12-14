@@ -14,12 +14,27 @@
  </form>
 </section>
 
-<form method="post" action="/email-settings" class="emailpref card" id="email-settings"><div class="body row">
- <div style="flex:1;min-width:220px"><b>📧 Deal emails are {{ 'on' if deal_emails else 'off' }}</b>
-  <div class="muted small">{% if deal_emails %}We'll email you when your alerts or your groups' alerts find a deal or a price prediction.{% else %}Turn them on to get an email when your alerts or your groups' alerts find a deal. You can always check here instead.{% endif %}</div></div>
- <label class="switch"><input type="checkbox" name="deal_emails" {{ 'checked' if deal_emails }} onchange="this.form.submit()" aria-label="Deal emails"><span></span></label>
- <noscript><button class="btn">Save</button></noscript>
-</div></form>
+<div class="emailpref card" id="email-settings"><div class="body">
+ <form method="post" action="/email-settings" class="row" style="align-items:center;gap:16px">
+  <div style="flex:1;min-width:220px"><b>📧 Deal emails are {{ 'on' if deal_emails else 'off' }}</b>
+   <div class="muted small">{% if deal_emails %}We'll email <b>{{ prefs.alt_email or user.email }}</b> when your alerts or your groups' alerts find a deal or a price prediction.{% else %}Turn them on to get an email when your alerts or your groups' alerts find a deal. You can always check here instead.{% endif %}</div></div>
+  <label class="switch"><input type="checkbox" name="deal_emails" {{ 'checked' if deal_emails }} onchange="this.form.submit()" aria-label="Deal emails"><span></span></label>
+  <noscript><button class="btn">Save</button></noscript>
+ </form>
+ <details class="altmail" {{ 'open' if email_msg or prefs.alt_pending }}><summary>{% if prefs.alt_email %}Sending to {{ prefs.alt_email }} · change{% else %}Use a different email address for these{% endif %}</summary>
+  {% set msgs = {"sent": "We sent a confirmation link to " ~ (prefs.alt_pending or "that address") ~ ". Deal emails go there once it's clicked.",
+                 "bad": "That doesn't look like an email address.", "same": "That's your sign-in email, so we'll keep using it.",
+                 "wait": "We just sent a link. Give it a minute before asking for another.", "removed": "Deal emails go to your sign-in email again.",
+                 "dev": "Email isn't set up on this server, so here's the confirmation link:"} %}
+  {% if email_msg in msgs %}<p class="note" style="margin:12px 0 0">{{ msgs[email_msg] }}{% if email_msg == 'dev' and dev_link %} <a href="{{ dev_link }}">Confirm</a>{% endif %}</p>
+  {% elif prefs.alt_pending %}<p class="note" style="margin:12px 0 0">Waiting for you to click the link we sent to {{ prefs.alt_pending }}.</p>{% endif %}
+  <form method="post" action="/email-settings/address" class="std row" style="margin-top:12px">
+   <input type="email" name="alt_email" required placeholder="other@example.com" value="{{ prefs.alt_pending or prefs.alt_email or '' }}" style="flex:1;min-width:220px">
+   <button class="btn">Send confirmation link</button></form>
+  {% if prefs.alt_email %}<form method="post" action="/email-settings/address/remove" class="inline" style="margin-top:8px"><button class="icon-btn">Go back to {{ user.email }}</button></form>{% endif %}
+  <p class="hint">You still sign in with {{ user.email }}. We only send deal emails to another address after someone clicks the link we send there.</p>
+ </details>
+</div></div>
 
 {% if sample_mode and user.is_admin %}<p class="note" style="margin-top:20px">Some API keys aren't set yet, so those results are <b>sample data</b>. Add them in the app's Configuration.</p>{% endif %}
 

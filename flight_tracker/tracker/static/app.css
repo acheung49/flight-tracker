@@ -230,3 +230,5 @@ a.card.group-row:hover{transform:translateY(-1px)}
 .switch input:checked+span::after{transform:translateX(22px)}
 .switch input:focus-visible+span{outline:2px solid var(--primary);outline-offset:2px}
 .chip.seatsbad{background:var(--bad-soft);color:#b42335;border:1px solid var(--bad-line)}
+.altmail{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+.altmail summary{cursor:pointer;color:var(--primary);font-weight:600;font-size:14px}

@@ -47,6 +47,18 @@ def send_group_invite(to: str, inviter: str, group_name: str) -> bool:
     return True
 
 
+def send_alt_confirm(to: str, owner: str, link: str) -> bool:
+    if not (config.SMTP_USER and config.SMTP_PASSWORD):
+        print(f"[confirm other address {to} for {owner}] {link}")
+        return False
+    _smtp_send(to, "Confirm this address for Flight Tracker deal emails",
+               f"{owner} asked Flight Tracker to send their deal emails to this address.\n\n"
+               f"If that's you, confirm here:\n{link}\n\n"
+               "The link works once and expires in 3 days. If you didn't ask for this, ignore this email "
+               "and nothing will be sent here.")
+    return True
+
+
 def send_prediction(alert: Alert, guess: dict, to: list[str], group_name: str = "") -> bool:
     """One email when a new prediction is made. Always says plainly that it's a guess."""
     route = alert.name or f"{alert.origin} → {alert.destination}"

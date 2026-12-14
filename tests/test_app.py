@@ -462,3 +462,35 @@ def test_seats_left_shown_everywhere():
     assert "seat" in r.text and "left" in r.text  # sample award deals carry seat counts
     deal = r.text.split('href="/deals/')[1].split('"')[0]
     assert "left" in c.get(f"/deals/{deal}").text
+
+
+def test_deal_emails_to_confirmed_other_address(monkeypatch):
+    from urllib.parse import unquote
+    db.add_invite("cousin@example.com", None)
+    c = client_for("cousin@example.com")
+    c.post("/email-settings", data={"deal_emails": "on"})
+    assert db.deal_recipients(["cousin@example.com"]) == ["cousin@example.com"]
+    assert "#email-settings" in c.post("/email-settings/address", data={"alt_email": "nope"}, follow_redirects=False).headers["location"]
+    r = c.post("/email-settings/address", data={"alt_email": "Cousin.Personal@Example.org"}, follow_redirects=False)
+    loc = r.headers["location"]
+    assert "email_msg=dev" in loc  # no SMTP in tests: the link is shown on screen
+    link = unquote(loc.split("dev_link=")[1].split("#")[0])
+    # not confirmed yet: still the approved address
+    assert db.deal_recipients(["cousin@example.com"]) == ["cousin@example.com"]
+    assert "Waiting for you to click" in c.get("/").text
+    # a second request right away is throttled
+    assert "email_msg=wait" in c.post("/email-settings/address", data={"alt_email": "x@example.org"}, follow_redirects=False).headers["location"]
+    from fastapi.testclient import TestClient
+    from tracker.app import app as _app
+    anon = TestClient(_app)  # the other inbox may be on another device, not signed in
+    assert anon.get(link.replace("http://localhost:8000", "")).status_code == 200
+    assert anon.get(link.replace("http://localhost:8000", "")).status_code == 400  # single use
+    assert db.deal_recipients(["cousin@example.com"]) == ["cousin.personal@example.org"]
+    assert "Sending to cousin.personal@example.org" in c.get("/").text
+    # opted out: nothing goes anywhere; back to the sign-in address when removed
+    c.post("/email-settings", data={})
+    assert db.deal_recipients(["cousin@example.com"]) == []
+    c.post("/email-settings", data={"deal_emails": "on"})
+    c.post("/email-settings/address/remove")
+    assert db.deal_recipients(["cousin@example.com"]) == ["cousin@example.com"]
+    assert anon.get("/email-settings/confirm?token=bogus").status_code == 400

@@ -1,16 +1,19 @@
 """Web UI.  Run:  uvicorn tracker.app:app --reload   then open http://localhost:8000"""
 from __future__ import annotations
+import html
+import re
 import secrets
 import threading
 import time
 from contextlib import asynccontextmanager
 from datetime import date, timedelta
 from pathlib import Path
+from urllib.parse import quote
 from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from . import predict, airports, auth, chat, config, db, discord_bot, runner
+from . import predict, airports, auth, chat, config, db, discord_bot, notify, runner
 from .models import Alert, CABINS
 from .notify import describe
 
@@ -505,7 +508,9 @@ def home(request: Request):
     return page(request, "index.html", {"groups": groups, "can_change": {a.id: can_change(user, a) for a, _ in everything},
         "alerts": alerts, "best": best, "airport_options": airports.options(), "today": date.today().isoformat(),
         "predictions": predict.visible([a.id for a, _ in alerts]), "alert_by_id": {a.id: a for a, _ in alerts},
-        "watches": watches, "deal_emails": db.wants_deal_emails(user["email"]),
+        "watches": watches, "deal_emails": db.wants_deal_emails(user["email"]), "prefs": db.email_prefs(user["email"]),
+        "email_msg": request.query_params.get("email_msg", ""),
+        "dev_link": request.query_params.get("dev_link", "") if not (config.SMTP_USER and config.SMTP_PASSWORD) else "",
         "sample_mode": not config.SEATS_AERO_API_KEY or not config.SERPAPI_API_KEY,
     })
 
@@ -523,6 +528,47 @@ async def email_settings(request: Request):
     db.set_deal_emails(user["email"], f.get("deal_emails") == "on")
     back = f.get("back") or "/"
     return RedirectResponse(back if back.startswith("/") and not back.startswith("//") else "/", 303)
+
+
+@app.post("/email-settings/address")
+async def alt_email_start(request: Request):
+    """Send deal emails to another address, after a link sent there confirms it."""
+    user = me(request)
+    f = await request.form()
+    alt = (f.get("alt_email") or "").strip().lower()
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", alt) or len(alt) > 200:
+        return RedirectResponse("/?email_msg=bad#email-settings", 303)
+    if alt == user["email"].lower():
+        db.clear_alt_email(user["email"])
+        return RedirectResponse("/?email_msg=same#email-settings", 303)
+    prefs = db.email_prefs(user["email"])
+    if prefs.get("alt_sent_at") and prefs["alt_sent_at"] > auth._utc(-2):  # one link per 2 minutes
+        return RedirectResponse("/?email_msg=wait#email-settings", 303)
+    token = secrets.token_urlsafe(32)
+    db.start_alt_email(user["email"], alt, auth._hash(token), auth._utc(3 * 24 * 60))
+    link = f"{config.BASE_URL}/email-settings/confirm?token={token}"
+    if not notify.send_alt_confirm(alt, user["name"] or user["email"], link):
+        return RedirectResponse("/?email_msg=dev&dev_link=" + quote(link) + "#email-settings", 303)
+    return RedirectResponse("/?email_msg=sent#email-settings", 303)
+
+
+@app.get("/email-settings/confirm", response_class=HTMLResponse)
+def alt_email_confirm(request: Request, token: str = ""):
+    """Opened from the other inbox, maybe on another device, so it doesn't need a sign-in: the link is the proof."""
+    addr = db.confirm_alt_email(auth._hash(token))
+    msg = (f"Done! Deal emails will now go to {addr}." if addr
+           else "That link didn't work. It may have expired or been used already. Ask for a new one on the home page.")
+    return HTMLResponse(f"<!doctype html><meta name=viewport content='width=device-width'><title>Flight Tracker</title>"
+                        f"<body style='font-family:system-ui;max-width:520px;margin:60px auto;padding:0 20px'>"
+                        f"<h2>Flight Tracker</h2><p>{html.escape(msg)}</p><p><a href='/'>Open Flight Tracker</a></p></body>",
+                        status_code=200 if addr else 400)
+
+
+@app.post("/email-settings/address/remove")
+def alt_email_remove(request: Request):
+    user = me(request)
+    db.clear_alt_email(user["email"])
+    return RedirectResponse("/?email_msg=removed#email-settings", 303)
 
 
 @app.get("/api/airports/nearby")
