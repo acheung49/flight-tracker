@@ -13,7 +13,7 @@ from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from . import predict, airports, auth, budget, chat, config, db, discord_bot, notify, runner
+from . import predict, airports, auth, budget, chat, config, db, discord_bot, notify, rating, runner
 from .models import Alert, CABINS
 from .notify import describe
 
@@ -369,9 +369,11 @@ def group_page(request: Request, group_id: int):
     g = member_group(user, group_id)
     alerts = [(a, last) for a, last in db.list_alerts(user["id"]) if a.group_id == group_id]
     best = {a.id: best_deal(db.deals_for(a.id), a.kind) for a, _ in alerts}
+    best_rating = {a.id: rating.rate(best[a.id][1], a) for a, _ in alerts if best[a.id]}
     owner = db.get_user(g["owner_id"])
     return page(request, "group.html", {"g": g, "members": db.group_members(group_id),
                                         "emails_on": set(db.opted_in(db.group_emails(group_id))), "alerts": alerts, "best": best,
+                                        "best_rating": best_rating,
                                         "owner_email": owner["email"] if owner else "",
                                         "is_owner": g["owner_id"] == user["id"] or bool(user["is_admin"]),
                                         "added": request.query_params.get("added", ""),
@@ -471,11 +473,12 @@ def home(request: Request):
     alerts = [(a, last) for a, last in everything if not a.history_watch]
     watches = [(a, last) for a, last in everything if a.history_watch]
     best = {a.id: best_deal(db.deals_for(a.id), a.kind) for a, _ in alerts}
+    best_rating = {a.id: rating.rate(best[a.id][1], a) for a, _ in alerts if best[a.id]}
     groups = {g["id"]: g for g in db.groups_for(user["email"])}
     return page(request, "index.html", {"groups": groups, "can_change": {a.id: can_change(user, a) for a, _ in everything},
         "alerts": alerts, "best": best, "airport_options": airports.options(), "today": date.today().isoformat(),
         "predictions": predict.visible([a.id for a, _ in alerts]), "alert_by_id": {a.id: a for a, _ in alerts},
-        "watches": watches, "deal_emails": db.wants_deal_emails(user["email"]), "prefs": db.email_prefs(user["email"]),
+        "watches": watches, "best_rating": best_rating, "deal_emails": db.wants_deal_emails(user["email"]), "prefs": db.email_prefs(user["email"]),
         "email_msg": request.query_params.get("email_msg", ""),
         "dev_link": request.query_params.get("dev_link", "") if not (config.SMTP_USER and config.SMTP_PASSWORD) else "",
         "sample_mode": not config.SEATS_AERO_API_KEY or not config.SERPAPI_API_KEY,
@@ -683,6 +686,7 @@ def alert_results(request: Request, alert_id: int):
     hotels = sorted([r for r in rows if r[1].kind == "hotel"], key=lambda r: r[1].price_cash or 0)
     group = db.get_group(a.group_id) if a.group_id else None
     return page(request, "results.html", {"a": a, "flights": flights, "hotels": hotels, "group": group,
+                                          "ratings": rating.rate_all(flights, a),
                                           "editable": can_change(user, a) and not a.history_watch,
                                           "predictions": predict.visible([a.id]), "chart": predict.chart(a)})
 
@@ -693,6 +697,7 @@ def deal_page(request: Request, deal_id: int):
     a = db.get_alert(alert_id)
     group = db.get_group(a.group_id) if a and a.group_id else None
     return page(request, "deal.html", {"d": d, "deal_id": deal_id, "alert_id": alert_id, "group": group,
+                                       "rating": rating.rate(d, a) if a else None,
                                        "travelers": a.travelers if a else 1,
                                        "votes": db.approvals_for_deal(deal_id) if group else []})
 

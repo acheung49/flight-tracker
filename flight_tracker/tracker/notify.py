@@ -93,7 +93,15 @@ def send(alert: Alert, new: list[tuple[int, Deal]], to_email: str | list[str] = 
     subject = f"✈ {len(new)} new deal(s): {alert.name or (alert.origin + ' → ' + alert.destination)}"
     if group_name:
         subject += f" [{group_name}]"
-    lines = [f"• {describe(d, alert.travelers)}\n  Review & approve: {config.BASE_URL}/deals/{i}" for i, d in new[:15]]
+    from . import rating
+    ctx = rating.context(alert)
+    lines = []
+    for i, d in new[:15]:
+        r = rating.rate(d, alert, ctx)
+        label = ""
+        if r and r.get("score") is not None:
+            label = f"[{r['label']}, {r['score']}/100] "
+        lines.append(f"• {label}{describe(d, alert.travelers)}\n  Review & approve: {config.BASE_URL}/deals/{i}")
     body = "\n".join(lines) + f"\n\nTurn off deal emails: {config.BASE_URL}/email-settings"
 
     if alert.notify_email and config.SMTP_USER and recipients:
@@ -124,7 +132,7 @@ def send(alert: Alert, new: list[tuple[int, Deal]], to_email: str | list[str] = 
 
 def send_discord(alert: Alert, new: list[tuple[int, Deal]]):
     """Post new deals to a Discord channel via its webhook (one embed per deal, max 10)."""
-    embeds = deal_embeds(new, alert.travelers)
+    embeds = deal_embeds(new, alert)
     content = f"✈️ {len(new)} new deal{'s' if len(new) != 1 else ''}: **{alert.name or (alert.origin + ' → ' + alert.destination)}**"
     if len(new) > 10:
         content += " (showing 10, see the app for all)"
@@ -132,7 +140,10 @@ def send_discord(alert: Alert, new: list[tuple[int, Deal]]):
                "embeds": embeds, "allowed_mentions": {"parse": []}}, timeout=20).raise_for_status()
 
 
-def deal_embeds(new: list[tuple[int, Deal]], travelers: int = 1) -> list[dict]:
+def deal_embeds(new: list[tuple[int, Deal]], alert: Alert) -> list[dict]:
+    from . import rating
+    ctx = rating.context(alert)
+    travelers = alert.travelers
     embeds = []
     for i, d in new[:10]:
         if d.kind == "award":
@@ -142,6 +153,9 @@ def deal_embeds(new: list[tuple[int, Deal]], travelers: int = 1) -> list[dict]:
         else:
             price = f"**${d.price_cash:,.0f}**"
         bits = [price, d.date]
+        r = rating.rate(d, alert, ctx)
+        if r and r.get("score") is not None:
+            bits.insert(0, f"{'🔥 ' if r['tone'] == 'great' else ''}{r['label']} ({r['score']}/100)")
         if d.kind != "hotel":
             bits.append("Nonstop" if d.stops == 0 else f"{d.stops} stop{'s' if d.stops > 1 else ''}")
             if d.premium_pct is not None and d.kind == "award":

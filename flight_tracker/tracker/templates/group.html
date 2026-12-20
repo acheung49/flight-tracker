@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_macros.html" import route %}{% block body %}
+{% extends "base.html" %}{% from "_macros.html" import route, rated %}{% block body %}
 <p class="small"><a href="/groups">← All groups</a></p>
 <h1>{{ g.name }}</h1>
 <p class="muted">Shared alerts email the people below who turned on deal emails (📧). Everyone can see the deals here. Anyone in the group can add people.</p>
@@ -24,7 +24,7 @@
  <a class="card group-row" href="/alerts/{{ a.id }}"><div class="body row" style="justify-content:space-between">
   <div>{% if a.name %}<div style="font-weight:700;color:var(--ink-2)">{{ a.name }}</div>{% endif %}{{ route(a.origin, a.destination) }}
   <div class="muted small">{{ date_range(a.start_date, a.end_date) }} · {{ 'Points' if a.kind == 'award' else 'Cash' }}</div></div>
-  {% if b %}<div style="text-align:right"><div class="muted small">Best now</div><div style="font-weight:800;font-size:18px;color:var(--ink)">{% if b[1].price_points %}{{ '{:,}'.format(b[1].price_points) }} pts{% else %}${{ '{:,.0f}'.format(b[1].price_cash) }}{% endif %}</div></div>{% endif %}
+  {% if b %}<div style="text-align:right"><div class="muted small">Best now</div><div style="font-weight:800;font-size:18px;color:var(--ink)">{% if b[1].price_points %}{{ '{:,}'.format(b[1].price_points) }} pts{% else %}${{ '{:,.0f}'.format(b[1].price_cash) }}{% endif %}</div>{% if best_rating.get(a.id) %}<div style="margin-top:4px">{{ rated(best_rating[a.id], true) }}</div>{% endif %}</div>{% endif %}
  </div></a>{% endfor %}</div>{% endif %}
 
 <div class="card" id="discord" style="margin-top:24px"><div class="body">

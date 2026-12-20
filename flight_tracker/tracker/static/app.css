@@ -232,3 +232,14 @@ a.card.group-row:hover{transform:translateY(-1px)}
 .chip.seatsbad{background:var(--bad-soft);color:#b42335;border:1px solid var(--bad-line)}
 .altmail{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
 .altmail summary{cursor:pointer;color:var(--primary);font-weight:600;font-size:14px}
+/* deal rating */
+.chip.rate.great{background:var(--good-soft);color:var(--good);font-weight:700}
+.chip.rate.good{background:var(--primary-soft);color:var(--primary)}
+.chip.rate.fair{background:var(--bg);color:var(--ink-2)}
+.chip.rate.pricey{background:var(--warn-soft);color:#9a6700;border:1px solid var(--warn-line)}
+.chip.rate.none{background:var(--bg);color:var(--muted)}
+.flight .price .chip{font-size:12px;padding:3px 9px}
+.dealscore{margin-top:16px;padding:14px 16px;border-radius:var(--r);background:var(--bg)}
+.dealscore ul{margin:8px 0;padding-left:18px;color:var(--ink-2)}
+.meter{height:8px;border-radius:99px;background:var(--line);margin-top:10px;overflow:hidden}
+.meter span{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#e8a33d,#2f5bea 55%,#13845b)}

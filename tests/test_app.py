@@ -452,7 +452,9 @@ def test_seats_left_shown_everywhere():
              seats_left=1, stops=0)
     assert notify.seats_text(d, 2) == "1 seat left (not enough for 2)"
     assert "1 seat left (not enough for 2)" in notify.describe(d, 2)
-    assert "1 seat left" in notify.deal_embeds([(1, d)], 2)[0]["description"]
+    from tracker.models import Alert
+    a = Alert(origin="SFO", destination="PVG", start_date="2027-06-03", end_date="2027-06-03", travelers=2)
+    assert "1 seat left" in notify.deal_embeds([(1, d)], a)[0]["description"]
     c = client_for("owner@example.com")
     r = c.post("/alerts", data={**ALERT, "travelers": "2"}, follow_redirects=True)
     assert "seat" in r.text and "left" in r.text  # sample award deals carry seat counts
@@ -490,3 +492,33 @@ def test_deal_emails_to_confirmed_other_address(monkeypatch):
     c.post("/email-settings/address/remove")
     assert db.deal_recipients(["cousin@example.com"]) == ["cousin@example.com"]
     assert anon.get("/email-settings/confirm?token=bogus").status_code == 400
+
+
+def test_deal_rating():
+    from datetime import date
+    from tracker import rating, predict
+    from tracker.models import Alert, Deal, Segment
+    a = Alert(origin="SFO", destination="NRT", start_date="2027-03-10", end_date="2027-03-12", kind="award", cabin="business")
+    long_seg = [Segment("NH7", "SFO", "NRT", "", "", distance=5100)]
+    cheap = Deal(kind="award", key="a", title="x", date="2027-03-10", price_points=55000, price_cash=40, cabin="business",
+                 stops=0, premium_pct=100, segments=long_seg)
+    dear = Deal(kind="award", key="b", title="y", date="2027-03-10", price_points=120000, price_cash=450, cabin="business",
+                stops=2, premium_pct=60, segments=long_seg)
+    r1, r2 = rating.rate(cheap, a, {"typical": None, "history": []}), rating.rate(dear, a, {"typical": None, "history": []})
+    assert r1["tone"] == "great" and r1["score"] >= 80 and "Nonstop" in r1["why"]
+    assert r2["tone"] == "pricey" and any("High taxes" in w for w in r2["why"]) and any("60%" in w for w in r2["why"])
+    # cash: Google's typical range wins, then our own history, else "not rated yet"
+    c = Alert(origin="SFO", destination="HND", start_date="2027-03-10", end_date="2027-03-10", kind="cash", cabin="economy")
+    fare = Deal(kind="cash", key="c", title="z", date="2027-03-10", price_cash=600, stops=1)
+    assert rating.rate(fare, c, {"typical": (700.0, 900.0), "history": []})["tone"] in ("great", "good")
+    assert "Below Google's usual" in rating.rate(fare, c, {"typical": (700.0, 900.0), "history": []})["why"][0]
+    assert rating.rate(fare, c, {"typical": None, "history": []})["label"] == "Not rated yet"
+    hist = rating.rate(fare, c, {"typical": None, "history": [500.0, 550, 600, 650, 700]})
+    assert "this route usually costs" in hist["why"][0] and hist["tone"] == "fair"
+    # history from the database feeds the context
+    with db.conn() as cx:
+        for i, v in enumerate([800, 820, 760, 900, 850, 790]):
+            cx.execute("INSERT INTO route_prices(route, observed_on, travel_date, value) VALUES(?,?,?,?)",
+                       (predict.route_key(c), date.today().isoformat(), f"2027-03-{10 + i % 3:02d}", v))
+    assert len(rating.context(c)["history"]) >= 6
+    assert rating.rate(Deal(kind="hotel", key="h", title="h", date="2027-03-10", price_cash=100), c) is None

@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_macros.html" import carrier, seats %}{% block body %}
+{% extends "base.html" %}{% from "_macros.html" import carrier, seats, rated %}{% block body %}
 <p><a class="icon-btn" href="/alerts/{{ alert_id }}">← Back to results</a></p>
 <div class="card"><div class="body">
  <div class="summary">
@@ -10,6 +10,12 @@
    {% if d.price_points %}<div class="muted">+ ${{ '%.2f'|format(d.price_cash or 0) }} taxes & fees</div>{% endif %}
   </div>
  </div>
+{% if rating %} <div class="dealscore {{ rating.tone }}">
+  <div class="row" style="justify-content:space-between;align-items:center;gap:12px"><b>How good is this deal?</b> {{ rated(rating) }}</div>
+  {% if rating.score is not none %}<div class="meter" role="img" aria-label="Score {{ rating.score }} out of 100"><span style="width:{{ rating.score }}%"></span></div>{% endif %}
+  <ul>{% for w in rating.why %}<li>{{ w }}</li>{% endfor %}</ul>
+  <p class="hint" style="margin:0">A rough guide from price history and typical prices, not a guarantee.</p>
+ </div>{% endif %}
  <div class="chips" style="margin:16px 0 6px">
   {% if d.program %}<span class="chip blue">Book with {{ d.program|title }}</span>{% endif %}
   {% if d.premium_pct is not none %}<span class="chip">{{ '%.0f'|format(d.premium_pct) }}% {{ d.cabin }}</span>{% endif %}

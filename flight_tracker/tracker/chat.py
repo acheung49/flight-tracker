@@ -8,7 +8,7 @@ import threading
 from collections import defaultdict, deque
 from datetime import date
 from datetime import timedelta
-from . import airports, budget, config, db, predict
+from . import airports, budget, config, db, predict, rating
 from .models import Alert, CABINS
 
 # Models where Anthropic's server-side refusal fallback is available.
@@ -36,7 +36,8 @@ pick sensible defaults (cash means economy unless they say otherwise; points mea
 vague, pick a reasonable one (for example the 15th of the month they named) and say which date you used. Ask \
 a short follow-up question instead of searching only when the route itself is unclear. Search at most twice \
 per message. When sharing results, give the few best options with price, airline, stops and date, and the \
-booking link if there is one. Always say how many seats are left when a result has seats_left, and warn when \
+booking link if there is one. When a result has deal_rating, mention it briefly (e.g. "Great deal, 86/100") \
+and why in a few words. Always say how many seats are left when a result has seats_left, and warn when \
 that's fewer than the number of travelers. Cash fares (Google Flights, cached fares) don't report seat counts, \
 so say "seat count not shown" for those rather than guessing. Say when results are "cached" (a day or two old) or "sample" (not real fares).
 
@@ -71,8 +72,11 @@ def _allowed(author_id: str) -> str | None:
 
 # ---- what Claude gets to see ---------------------------------------------------------------------
 
-def _deal_line(d) -> dict:
+def _deal_line(d, alert: Alert | None = None, ctx: dict | None = None) -> dict:
     out = {"type": d.kind, "what": d.title, "date": d.date, "stops": d.stops}
+    r = rating.rate(d, alert, ctx) if alert else None
+    if r and r.get("score") is not None:
+        out["deal_rating"] = f"{r['label']} ({r['score']}/100): " + "; ".join(r["why"][:3])
     if d.price_points:
         out["points"] = d.price_points
     if d.price_cash is not None:
@@ -112,10 +116,11 @@ def context(channel_id: str) -> dict:
            "alerts": []}
     for a in alerts:
         deals = sorted((d for _, d, _ in db.deals_for(a.id)), key=_price)
+        ctx = rating.context(a)
         entry = {"name": a.name or f"{a.origin} to {a.destination}", "from": a.origin, "to": a.destination,
                  "dates": f"{a.start_date} to {a.end_date}", "type": "points" if a.kind == "award" else "cash",
                  "cabin": a.cabin, "travelers": a.travelers, "max_stops": a.max_stops,
-                 "cheapest_deals": [_deal_line(d) for d in deals[:MAX_DEALS]],
+                 "cheapest_deals": [_deal_line(d, a, ctx) for d in deals[:MAX_DEALS]],
                  "deals_found": len(deals)}
         if a.hotel_max_nightly:
             entry["hotel_budget_per_night"] = a.hotel_max_nightly
@@ -229,8 +234,9 @@ def search_flights(args: dict) -> dict:
         found = [d for d in found if d.stops <= alert.max_stops]
     found.sort(key=_price)
     out = []
+    ctx = rating.context(alert)
     for d in found[:8]:
-        line = _deal_line(d)
+        line = _deal_line(d, alert, ctx)
         if d.booking_url:
             line["link"] = d.booking_url
         out.append(line)
