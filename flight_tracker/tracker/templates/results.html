@@ -37,7 +37,7 @@
    <div class="s">{% if d.segments %}{{ d.date|nice_date }} · {% endif %}{{ d.carriers|join(', ') }}{% if d.program %} · book with {{ d.program|title }}{% endif %}</div>
   </div>
   <div class="meta">{{ 'Nonstop' if d.stops == 0 else d.stops ~ ' stop' ~ ('s' if d.stops > 1 else '') }}{% if d.segments|length > 1 %}<br><span class="muted small">via {{ d.segments[:-1]|map(attribute='destination')|join(', ') }}</span>{% endif %}
-   {% if d.premium_pct is not none and a.kind == 'award' %}<br><span class="muted small">{{ '%.0f'|format(d.premium_pct) }}% {{ d.cabin }}</span>{% endif %}
+   {% if a.kind == 'award' and cabin_short(d) %}<br><span class="muted small">{{ cabin_short(d) }}</span>{% endif %}
    {% if d.seats_left %}<br>{{ seats(d, a.travelers) }}{% endif %}</div>
   <div class="price">{{ price(d) }}{% if ratings.get(id) %}<div style="margin-top:6px">{{ rated(ratings[id], true) }}</div>{% endif %}</div>
  </a>

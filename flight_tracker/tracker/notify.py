@@ -3,7 +3,7 @@ from __future__ import annotations
 import smtplib
 from email.message import EmailMessage
 import httpx
-from . import config
+from . import cabin_time, config
 from .models import Alert, Deal
 
 
@@ -17,7 +17,8 @@ def seats_text(d: Deal, travelers: int = 1) -> str:
 def describe(d: Deal, travelers: int = 1) -> str:
     if d.kind == "award":
         price = f"{d.price_points:,} pts + {d.currency} {d.price_cash or 0:,.0f}"
-        more = f"{d.stops} stop(s), {d.premium_pct:.0f}% {d.cabin}" if d.premium_pct is not None else f"{d.stops} stop(s)"
+        split = cabin_time.short(d)
+        more = f"{d.stops} stop(s), {split}" if split else f"{d.stops} stop(s)"
         seats = f", {seats_text(d, travelers)}" if d.seats_left else ""
         return f"{d.date} {d.title}: {price} ({more}{seats}) via {', '.join(d.carriers)}"
     if d.kind == "hotel":
@@ -158,8 +159,8 @@ def deal_embeds(new: list[tuple[int, Deal]], alert: Alert) -> list[dict]:
             bits.insert(0, f"{'🔥 ' if r['tone'] == 'great' else ''}{r['label']} ({r['score']}/100)")
         if d.kind != "hotel":
             bits.append("Nonstop" if d.stops == 0 else f"{d.stops} stop{'s' if d.stops > 1 else ''}")
-            if d.premium_pct is not None and d.kind == "award":
-                bits.append(f"{d.premium_pct:.0f}% {d.cabin}")
+            if d.kind == "award" and cabin_time.short(d):
+                bits.append(cabin_time.short(d))
             if d.seats_left:
                 bits.append(seats_text(d, travelers))
         embeds.append({

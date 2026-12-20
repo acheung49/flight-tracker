@@ -13,7 +13,7 @@ from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from . import predict, airports, auth, budget, chat, config, db, discord_bot, notify, rating, runner, transfers
+from . import cabin_time, predict, airports, auth, budget, chat, config, db, discord_bot, notify, rating, runner, transfers
 from .models import Alert, CABINS
 from .notify import describe
 
@@ -60,7 +60,8 @@ def best_deal(rows, kind):
 
 
 templates.env.filters.update(nice_date=nice_date, hhmm=hhmm)
-templates.env.globals.update(date_range=date_range)
+templates.env.globals.update(date_range=date_range, cabin_short=cabin_time.short, cabin_split=cabin_time.breakdown, leg_min=cabin_time.leg_minutes)
+templates.env.filters["hm"] = cabin_time.hm
 
 DEFAULT_POINTS = {"economy": 60000, "premium": 90000, "business": 160000, "first": 250000}
 

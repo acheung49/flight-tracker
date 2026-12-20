@@ -250,3 +250,9 @@ a.card.group-row:hover{transform:translateY(-1px)}
 .xfer tr:last-child td{border-bottom:0}
 .xfer td .hint{font-size:.78rem}
 .xfer td:last-child{white-space:nowrap}
+.cabinsplit{margin-top:16px;padding:14px 16px;border-radius:var(--r);background:var(--bg)}
+.splitbar{display:flex;height:12px;border-radius:99px;overflow:hidden;margin:10px 0 8px;background:var(--line)}
+.splitbar span{display:block;height:100%}
+.splitkey{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:.9rem;color:var(--ink-2)}
+.splitkey i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:0}
+.c-first{background:#8b5cf6}.c-business{background:#2f6bff}.c-premium{background:#14b8a6}.c-economy{background:#f59e0b}

@@ -546,3 +546,26 @@ def test_points_transfer_guide_per_flight():
     award = [p for p in pages if "Pay with credit card points" in p]
     assert award and all("Transfers can't be undone" in p or "No US bank" in p for p in award)
     assert "Aeroplan" not in award[0] or "Chase Ultimate Rewards" in award[0]
+
+
+def test_cabin_time_breakdown():
+    from tracker import cabin_time, notify
+    from tracker.models import Deal, Segment as S
+    segs = [S("NH7", "SFO", "NRT", "2027-06-03T08:00", "2027-06-04T11:30", cabin="business"),   # 11h30 local times
+            S("NH9", "NRT", "PVG", "2027-06-04T15:00", "2027-06-04T17:30", cabin="economy")]    # 3h30 (JST -> CST)
+    b = cabin_time.breakdown(segs)
+    assert [(p["cabin"], p["minutes"], p["pct"]) for p in b["parts"]] == [("business", 690, 77), ("economy", 210, 23)]
+    assert not b["estimated"] and cabin_time.hm(690) == "11h 30m"
+    # reported durations win; missing times fall back to a distance estimate
+    assert cabin_time.leg_minutes(S("X", "SFO", "LAX", "", "", duration_min=75)) == (75.0, False)
+    m, est = cabin_time.leg_minutes(S("X", "SFO", "NRT", "", "", cabin="business"))
+    assert est and 600 < m < 750
+    d = Deal(kind="award", key="k", title="SFO-PVG", date="2027-06-03", price_points=80000, cabin="business",
+             premium_pct=82, segments=segs)
+    assert cabin_time.short(d) == "77% business by time" and "77% business by time" in notify.describe(d)
+    assert cabin_time.short(Deal(kind="award", key="k", title="t", date="d", cabin="business", premium_pct=82)) == "82% business by distance"
+    c = client_for("owner@example.com")
+    r = c.post("/alerts", data=ALERT, follow_redirects=True)
+    assert "by time" in r.text
+    deal = r.text.split('href="/deals/')[1].split('"')[0]
+    assert "Time in each cabin" in c.get(f"/deals/{deal}").text

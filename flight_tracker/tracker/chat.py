@@ -8,7 +8,7 @@ import threading
 from collections import defaultdict, deque
 from datetime import date
 from datetime import timedelta
-from . import airports, budget, config, db, predict, rating, transfers
+from . import airports, budget, cabin_time, config, db, predict, rating, transfers
 from .models import Alert, CABINS
 
 # Models where Anthropic's server-side refusal fallback is available.
@@ -39,7 +39,7 @@ per message. When sharing results, give the few best options with price, airline
 booking link if there is one. When a result has deal_rating, mention it briefly (e.g. "Great deal, 86/100") \
 and why in a few words. Always say how many seats are left when a result has seats_left, and warn when \
 that's fewer than the number of travelers. Cash fares (Google Flights, cached fares) don't report seat counts, \
-so say "seat count not shown" for those rather than guessing. When a points result has transfer_from, say \
+so say "seat count not shown" for those rather than guessing. When a result has cabin_time, say how the flying time splits between cabins (e.g. "80% business, 20% economy by time"). When a points result has transfer_from, say \
 which bank or credit card points can be moved into that program and at what ratio (only for that program), \
 and remind people to confirm the seat before transferring, because transfers can't be undone. Say when results are "cached" (a day or two old) or "sample" (not real fares).
 
@@ -91,7 +91,9 @@ def _deal_line(d, alert: Alert | None = None, ctx: dict | None = None) -> dict:
     if d.carriers:
         out["airlines"] = ",".join(d.carriers)
     if d.premium_pct is not None:
-        out["premium_cabin_pct"] = round(d.premium_pct)
+        out["premium_cabin_pct_by_distance"] = round(d.premium_pct)
+    if d.segments and cabin_time.text(d.segments):
+        out["cabin_time"] = cabin_time.text(d.segments)
     if d.seats_left:
         out["seats_left"] = d.seats_left
     if d.extra.get("cached"):

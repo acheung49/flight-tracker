@@ -56,6 +56,7 @@ class Segment:
     distance: int = 0
     cabin: str = "business"
     aircraft: str = ""
+    duration_min: int = 0            # flight time when the source reports it
 
 
 @dataclass

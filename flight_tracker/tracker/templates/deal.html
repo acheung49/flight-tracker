@@ -18,12 +18,17 @@
  </div>{% endif %}
  <div class="chips" style="margin:16px 0 6px">
   {% if d.program %}<span class="chip blue">Book with {{ transfer.program if transfer else d.program|title }}</span>{% endif %}
-  {% if d.premium_pct is not none %}<span class="chip">{{ '%.0f'|format(d.premium_pct) }}% {{ d.cabin }}</span>{% endif %}
   {{ seats(d, travelers, true) }}
   {% if d.extra.sample %}<span class="chip">Sample data</span>{% endif %}
   {% if d.extra.cached %}<span class="chip">Cached price from Travelpayouts: found by other travelers in the last day or two. Check the live price before booking.</span>{% endif %}
  </div>
 
+ {% set split = cabin_split(d.segments) %}{% if split %}<div class="cabinsplit">
+  <div class="row" style="justify-content:space-between;align-items:baseline;gap:12px"><b>Time in each cabin</b><span class="muted small">{{ split.total_min|hm }} in the air</span></div>
+  <div class="splitbar" role="img" aria-label="{% for p in split.parts %}{{ p.pct }}% {{ p.name }}{{ ', ' if not loop.last }}{% endfor %}">{% for p in split.parts %}<span class="c-{{ p.cabin }}" style="width:{{ p.pct }}%"></span>{% endfor %}</div>
+  <div class="splitkey">{% for p in split.parts %}<span><i class="c-{{ p.cabin }}"></i><b>{{ p.pct }}%</b> {{ p.name }} · {{ p.minutes|hm }}</span>{% endfor %}</div>
+  <p class="hint" style="margin:6px 0 0">Flying time only, layovers not counted.{% if split.estimated %} Some legs are estimated from distance because their times weren't available.{% endif %}{% if d.premium_pct is not none and d.kind == 'award' %} By distance it's {{ '%.0f'|format(d.premium_pct) }}% {{ d.cabin }}.{% endif %}</p>
+ </div>{% endif %}
  {% if transfer %}<div class="transfers">
   <b>Pay with credit card points</b>
   {% if transfer.options %}
@@ -38,7 +43,7 @@
  <div class="itinerary">
  {% for s in d.segments %}
   <div class="leg"><div class="t">{{ s.departs_at|hhmm }} · {{ airport_label(s.origin) }}</div>
-   <div class="s">{{ s.flight_number }}{% if s.aircraft %} · {{ s.aircraft }}{% endif %} · {{ s.cabin|title }}</div></div>
+   <div class="s">{{ s.flight_number }}{% if s.aircraft %} · {{ s.aircraft }}{% endif %} · {{ s.cabin|title }}{% set lm = leg_min(s) %}{% if lm[0] %} · {{ lm[0]|hm }}{% if lm[1] %} (est.){% endif %}{% endif %}</div></div>
   <div class="leg"><div class="t">{{ s.arrives_at|hhmm }} · {{ airport_label(s.destination) }}</div>
    {% if not loop.last %}<div class="s">Connection</div>{% endif %}</div>
  {% endfor %}

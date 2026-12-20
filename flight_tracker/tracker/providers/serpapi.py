@@ -50,7 +50,8 @@ def find_cash_deals(alert: Alert, insights: list | None = None, days: list[str] 
                     continue
                 segs = [Segment(l.get("flight_number", ""), l["departure_airport"]["id"], l["arrival_airport"]["id"],
                                 l["departure_airport"].get("time", ""), l["arrival_airport"].get("time", ""),
-                                cabin=alert.cabin, aircraft=l.get("airplane", "")) for l in legs]
+                                cabin=alert.cabin, aircraft=l.get("airplane", ""),
+                        duration_min=int(l.get("duration") or 0)) for l in legs]
                 carriers = sorted({s.flight_number.split(" ")[0] for s in segs if s.flight_number})
                 deals.append(Deal(kind="cash", key=f"cash:{day}:{'-'.join(s.flight_number for s in segs)}",
                                   title=f"{segs[0].origin} → {segs[-1].destination} · {', '.join(carriers)} · {alert.cabin.title()}",
