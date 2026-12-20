@@ -522,3 +522,27 @@ def test_deal_rating():
                        (predict.route_key(c), date.today().isoformat(), f"2027-03-{10 + i % 3:02d}", v))
     assert len(rating.context(c)["history"]) >= 6
     assert rating.rate(Deal(kind="hotel", key="h", title="h", date="2027-03-10", price_cash=100), c) is None
+
+
+def test_points_transfer_guide_per_flight():
+    from tracker import transfers, chat, booking
+    from tracker.models import Deal
+    g = transfers.guide("lifemiles", 87000, 2)
+    banks = [o["bank"] for o in g["options"]]
+    assert g["program"] == "Avianca LifeMiles" and g["miles_needed"] == 174000
+    assert "Amex Membership Rewards" in banks and "Chase Ultimate Rewards" not in banks
+    assert all(o["bank_points"] == 174000 for o in g["options"])
+    e = {o["bank"]: o for o in transfers.guide("emirates", 72500)["options"]}
+    assert e["Amex Membership Rewards"]["ratio"] == "1,000 → 800" and e["Amex Membership Rewards"]["bank_points"] == 91000
+    assert e["Bilt Rewards"]["bank_points"] == 73000  # rounded up to whole thousands
+    assert transfers.guide("eurobonus")["options"] == [] and transfers.guide("nope") is None
+    # every program we can link to has a transfer entry
+    assert set(booking.PROGRAM_SEARCH) <= set(transfers.PROGRAMS)
+    d = Deal(kind="award", key="x", title="SFO-NRT", date="2027-06-03", program="united", price_points=80000)
+    assert "Chase Ultimate Rewards 1:1" in chat._deal_line(d)["transfer_from"]
+    c = client_for("owner@example.com")
+    r = c.post("/alerts", data=ALERT, follow_redirects=True)
+    pages = [c.get(f"/deals/{i}").text for i in {h.split('"')[0] for h in r.text.split('href="/deals/')[1:]}]
+    award = [p for p in pages if "Pay with credit card points" in p]
+    assert award and all("Transfers can't be undone" in p or "No US bank" in p for p in award)
+    assert "Aeroplan" not in award[0] or "Chase Ultimate Rewards" in award[0]

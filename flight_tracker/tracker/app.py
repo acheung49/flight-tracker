@@ -13,7 +13,7 @@ from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from . import predict, airports, auth, budget, chat, config, db, discord_bot, notify, rating, runner
+from . import predict, airports, auth, budget, chat, config, db, discord_bot, notify, rating, runner, transfers
 from .models import Alert, CABINS
 from .notify import describe
 
@@ -699,6 +699,8 @@ def deal_page(request: Request, deal_id: int):
     return page(request, "deal.html", {"d": d, "deal_id": deal_id, "alert_id": alert_id, "group": group,
                                        "rating": rating.rate(d, a) if a else None,
                                        "travelers": a.travelers if a else 1,
+                                       "transfer": transfers.guide(d.program, d.price_points, a.travelers if a else 1)
+                                                   if d.kind == "award" and d.program else None,
                                        "votes": db.approvals_for_deal(deal_id) if group else []})
 
 

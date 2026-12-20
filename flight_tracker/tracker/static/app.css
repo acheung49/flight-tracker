@@ -243,3 +243,10 @@ a.card.group-row:hover{transform:translateY(-1px)}
 .dealscore ul{margin:8px 0;padding-left:18px;color:var(--ink-2)}
 .meter{height:8px;border-radius:99px;background:var(--line);margin-top:10px;overflow:hidden}
 .meter span{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#e8a33d,#2f5bea 55%,#13845b)}
+.transfers{margin-top:16px;padding:14px 16px;border-radius:var(--r);background:var(--bg)}
+.xfer{width:100%;border-collapse:collapse;font-size:.92rem}
+.xfer th{text-align:left;font-weight:600;color:var(--ink-2);padding:4px 8px 6px 0;border-bottom:1px solid var(--line)}
+.xfer td{padding:7px 8px 7px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.xfer tr:last-child td{border-bottom:0}
+.xfer td .hint{font-size:.78rem}
+.xfer td:last-child{white-space:nowrap}
