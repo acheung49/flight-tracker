@@ -1,6 +1,7 @@
 """Web UI.  Run:  uvicorn tracker.app:app --reload   then open http://localhost:8000"""
 from __future__ import annotations
 import html
+import json
 import re
 import secrets
 import threading
@@ -13,7 +14,7 @@ from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from . import cabin_time, predict, airports, auth, budget, chat, config, db, discord_bot, notify, rating, runner, transfers
+from . import cabin_time, predict, airports, auth, budget, chat, config, db, discord_bot, notify, rating, runner, transfers, trips
 from .models import Alert, CABINS
 from .notify import describe
 
@@ -109,6 +110,7 @@ async def lifespan(_):
 
 app = FastAPI(title="Flight Tracker", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=str(HERE / "static")), name="static")
+app.include_router(trips.router)
 
 
 class NeedLogin(Exception):
@@ -375,6 +377,7 @@ def group_page(request: Request, group_id: int):
     return page(request, "group.html", {"g": g, "members": db.group_members(group_id),
                                         "emails_on": set(db.opted_in(db.group_emails(group_id))), "alerts": alerts, "best": best,
                                         "best_rating": best_rating,
+                                        "plans": [(p, json.loads(p["data"])) for p in db.group_itineraries(group_id)],
                                         "owner_email": owner["email"] if owner else "",
                                         "is_owner": g["owner_id"] == user["id"] or bool(user["is_admin"]),
                                         "added": request.query_params.get("added", ""),
@@ -463,6 +466,13 @@ def delete_group(request: Request, group_id: int):
         raise HTTPException(403)
     db.delete_group(group_id)
     return RedirectResponse("/groups", status_code=303)
+
+
+# ---- trip planner (its data comes from trips.py) ------------------------------
+
+@app.get("/trips", response_class=HTMLResponse)
+def trips_page(request: Request):
+    return page(request, "planner.html", {"user": me(request)})
 
 
 # ---- alerts -----------------------------------------------------------------

@@ -77,7 +77,7 @@ cd /local_apps/flight-tracker && git pull
 Then on the app's page click **Rebuild** (or **Update** when the version number changed).
 
 ## 6. Backups
-- Everything the app stores (accounts, alerts, deals, its signing key) is in its data folder, which Home Assistant
+- Everything the app stores (accounts, alerts, deals, trip plans, its signing key) is in its data folder, which Home Assistant
   includes when you back up the **Flight Tracker** app (full backups include it automatically).
 - The code itself lives on GitHub. Known Home Assistant issue: restoring a backup doesn't bring back the `/local_apps`
   folder for local apps. After a restore, re-run the `git clone` from step 1, then restore the app.
