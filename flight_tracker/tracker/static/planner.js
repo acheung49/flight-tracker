@@ -340,7 +340,7 @@ function openBook(sheets,force){
  const b=Core.readBook(sheets,force);
  if(!force&&(sheets.length===1&&b.found[0].kind!=='calendar'||b.found.every(f=>f.kind==='skip')))return preview(sheets[0].rows);
  const KIND={skip:'Skip',places:'Places',hotels:'Hotels',calendar:'Calendar',transit:'Flights and trains'};D={kind:'book',sheets,force:force||{},book:b};
- open(`<h1 id="dlgh">Check what was found</h1><p>${b.places.length} places, ${b.stays.length} hotel${b.stays.length===1?'':'s'} and ${b.events.length} flight or train times${b.start?`, starting ${dateText(addDays(b.start,0),{day:'numeric',month:'long',year:'numeric'})}`:''}. Change any tab that was read wrong.</p>
+ open(`<h1 id="dlgh">Check what was found</h1><p>${b.places.length} places, ${b.stays.length} hotel${b.stays.length===1?'':'s'} and ${b.events.length} flights, trains and day notes${b.start?`, starting ${dateText(addDays(b.start,0),{day:'numeric',month:'long',year:'numeric'})}`:''}. Change any tab that was read wrong.</p>
  <div class="scroll"><table>${b.found.map((f,i)=>`<tr><td>${esc(f.name)}</td><td><select data-tab="${i}" id="i-tab${i}" aria-label="${esc(f.name)}">${Object.entries(KIND).map(([k,n])=>`<option value="${k}" ${k===f.kind?'selected':''}>${n}</option>`).join('')}</select></td><td>${f.kind==='skip'?'':f.n+' found'}</td></tr>`).join('')}</table></div>
  <div class="form" style="margin-top:14px"><label>Add to<select id="i-to"><option value="new">A new trip</option>${isSample(T())?'':`<option value="cur">${esc(T().name)}</option>`}</select></label><label id="i-nl">New trip name<input id="i-name" value="${esc(b.title||'Imported trip')}"></label></div>
  <p class="err" id="i-err" role="alert"></p><div class="tools"><button class="main" data-d="gobook">Put them on the map</button><button data-d="back">Back</button></div>`)}
@@ -372,14 +372,16 @@ async function place(list,{start,days,area='',events=[]}){
  if(area)try{const[a]=await find(area,null,1);if(a&&!near.has(''))near.set('',a)}catch{}
  // Hotels first: they tell which part of the world the other places in the same city tab are in.
  for(const p of[...ps].sort((a,b)=>!!b.stay-!!a.stay)){if(job.stop||fails>=3)break;$('pt').textContent=p.name;$('pb').value=i++;if(has(p))continue;
-  const n=near.get(g(p))||null,inner=/\(([^)]+)\)/.exec(p.name)?.[1],names=[...new Set([p.name.replace(/\s*\([^)]*\)/g,'').trim(),inner,p.name].filter(Boolean))],city=(p.addr||'').split(',').at(-1).trim();
-  const tries=[...names.flatMap(x=>[[x,p.addr,area],[x,city,area]]),...(n||p.stay?names.map(x=>[x]):[]),...(n?names.filter(x=>x.split(' ').length>2).map(x=>[x.split(' ').slice(0,-1).join(' '),city]):[])].map(a=>[...new Set(a.filter(Boolean))].join(', '));
+  const n=near.get(g(p))||null,inner=/\(([^)]+)\)/.exec(p.name)?.[1],alias=p.addr&&!/[,\d]/.test(p.addr)&&p.grp?p.addr:'',street=alias?'':p.addr,names=[...new Set([p.name.replace(/\s*\([^)]*\)/g,'').trim(),inner,p.name,alias].filter(Boolean))],city=(street||'').split(',').at(-1).trim();
+  const tries=[...names.flatMap(x=>[[x,street,area],[x,city,area]]),...(n||p.stay?names.map(x=>[x]):[]),...(n?names.filter(x=>x.split(' ').length>2).map(x=>[x.split(' ').slice(0,-1).join(' '),city]):[])].map(a=>[...new Set(a.filter(Boolean))].join(', '));
   const use=(h,check)=>{Object.assign(p,{lat:h.lat,lng:h.lng,osm:check?null:h.osm,addr:p.addr||h.addr});if(h.hours&&!check&&!openKnown(p)&&!p.stay)p.hours=h.hours+(p.hours?', '+p.hours:'');if(check)p.check=check;else if(!near.has(g(p)))near.set(g(p),h)};
   try{for(const q of new Set(tries)){if(job.stop)break;const hs=await find(q,n,3);fails=0;const h=n?hs.find(h=>km(h,n)<150):hs[0];if(h&&(!p.addr||alike(names,h)||q===names[0])){use(h);break}}
    if(!has(p)&&p.addr){const plain=p.addr.normalize('NFKC').replace(/〒\s*[\d-]+\s*/,'').replace(/^日本、?/,'').replace(/[−–]/g,'-').replace(/丁目/g,'-');const[h]=await find([plain,area].filter(Boolean).join(', '),n,1);if(h&&(!n||km(h,n)<150))use(h,'area')}}catch{fails++}}
  for(const k of new Set(ps.map(g))){const on=ps.filter(p=>has(p)&&g(p)===k),mid=c=>on.map(p=>p[c]).sort((a,b)=>a-b)[on.length>>1];if(on.length<4)continue;
   const c={lat:mid('lat'),lng:mid('lng')},ds=on.map(p=>km(p,c)).sort((a,b)=>a-b)[on.length>>1];on.forEach(p=>{if(km(p,c)>Math.max(150,ds*6))p.check=true})}
- const add=t=>{t.places.push(...ps);t.events=[...(t.events||[]),...events];for(let d=1;d<=t.days;d++)setOrder(t,onDay(t,d).sort((a,b)=>Core.windowOf(a).a-Core.windowOf(b).a))};
+ const add=t=>{t.places.push(...ps);t.events=[...(t.events||[]),...events];for(let d=1;d<=t.days;d++){setOrder(t,onDay(t,d).sort((a,b)=>Core.windowOf(a).a-Core.windowOf(b).a));
+   // Leave early enough for a first stop that has a set time.
+   const r=Core.schedule(t,d,onDay(t,d)).rows[0];if(r&&fixed(r.p)&&r.off>0&&!t.starts[d])t.starts[d]=hm(Math.max(0,Math.floor((Core.toMin(r.p.ideal)-(r.leg?.min||0))/5)*5))}};
  if(to==='new'||!trip(into)){const t=newTrip({name,days:Math.max(1,days||3),...(start?{start}:{})});add(t);
   // Finding the places can take a minute, so keep them if saving fails.
   if(!await create(t)){open(`<h1 id="dlgh">Not saved yet</h1><p>Your places were found, but the trip could not be saved.</p><div class="tools"><button class="main" data-d="again">Try again</button></div>`);D={kind:'retry',go:async()=>{if(await create(t))done()}};return}}
