@@ -167,7 +167,7 @@ tr:last-child td{border-bottom:0}
   main{padding:18px 0 100px}
   .topbar .wrap{height:56px}
   .nav{position:fixed;left:0;right:0;bottom:0;background:var(--surface);backdrop-filter:blur(10px);border-top:1px solid var(--line);justify-content:space-around;padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:20}
-  .nav a,.nav button{flex-direction:column;gap:2px;font-size:11px;padding:6px 8px;border-radius:12px}
+  .nav a,.nav button{flex-direction:column;gap:2px;font-size:11px;padding:6px 4px;border-radius:12px;white-space:nowrap}
   .nav .ico{width:22px;height:22px}
   .search{grid-template-columns:1fr 1fr;border-radius:22px}
   .search .field.wide{grid-column:1/-1}

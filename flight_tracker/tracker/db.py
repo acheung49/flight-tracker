@@ -27,6 +27,9 @@ CREATE INDEX IF NOT EXISTS route_prices_route ON route_prices(route, travel_date
 CREATE TABLE IF NOT EXISTS api_usage (provider TEXT, month TEXT, count INTEGER DEFAULT 0, PRIMARY KEY (provider, month));
 CREATE TABLE IF NOT EXISTS group_keys (key TEXT PRIMARY KEY, group_id INTEGER, created_by INTEGER, created_at TEXT, revoked_at TEXT);
 CREATE TABLE IF NOT EXISTS discord_links (channel_id TEXT PRIMARY KEY, group_id INTEGER, channel_name TEXT, linked_at TEXT, key TEXT);
+CREATE TABLE IF NOT EXISTS itineraries (
+  id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, group_id INTEGER, data TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1,
+  updated_by INTEGER, created_at TEXT, updated_at TEXT);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS news_cache (query TEXT PRIMARY KEY, fetched_at TEXT, data TEXT);
 CREATE TABLE IF NOT EXISTS predictions (
@@ -319,9 +322,10 @@ def revoke_key(group_id: int):
 
 
 def delete_group(group_id: int):
-    """Shared alerts become the creator's own alerts again."""
+    """Shared alerts and trip plans become their creator's own again."""
     with conn() as c:
         c.execute("UPDATE alerts SET group_id=NULL WHERE group_id=?", (group_id,))
+        c.execute("UPDATE itineraries SET group_id=NULL, version=version+1 WHERE group_id=?", (group_id,))
         c.execute("DELETE FROM group_members WHERE group_id=?", (group_id,))
         c.execute("UPDATE group_keys SET revoked_at=? WHERE group_id=? AND revoked_at IS NULL", (now(), group_id))
         c.execute("DELETE FROM discord_links WHERE group_id=?", (group_id,))
@@ -447,3 +451,59 @@ def get_setting(key: str) -> str | None:
 def set_setting(key: str, value: str):
     with conn() as c:
         c.execute("INSERT OR REPLACE INTO settings(key, value) VALUES(?,?)", (key, value))
+
+
+# ---- trip plans ---------------------------------------------------------------
+
+_ITINERARY = """SELECT i.*, g.name AS group_name, g.owner_id AS group_owner, o.name AS owner_name, o.email AS owner_email,
+                       w.name AS by_name, w.email AS by_email
+                FROM itineraries i LEFT JOIN trip_groups g ON g.id=i.group_id
+                LEFT JOIN users o ON o.id=i.user_id LEFT JOIN users w ON w.id=i.updated_by"""
+_CAN_SEE = "(i.user_id=? OR i.group_id IN (SELECT group_id FROM group_members WHERE email=?))"
+
+
+def itineraries_for(user) -> list[sqlite3.Row]:
+    """Trip plans this person made, plus the ones shared with a group they're in."""
+    with conn() as c:
+        return c.execute(f"{_ITINERARY} WHERE {_CAN_SEE} ORDER BY i.id", (user["id"], user["email"].lower())).fetchall()
+
+
+def itinerary_versions(user) -> dict[str, int]:
+    with conn() as c:
+        return {str(r["id"]): r["version"] for r in c.execute(
+            f"SELECT i.id, i.version FROM itineraries i WHERE {_CAN_SEE}", (user["id"], user["email"].lower()))}
+
+
+def get_itinerary(itinerary_id: int, user):
+    """None when it doesn't exist or this person may not see it."""
+    with conn() as c:
+        return c.execute(f"{_ITINERARY} WHERE i.id=? AND {_CAN_SEE}",
+                         (itinerary_id, user["id"], user["email"].lower())).fetchone()
+
+
+def group_itineraries(group_id: int) -> list[sqlite3.Row]:
+    with conn() as c:
+        return c.execute(f"{_ITINERARY} WHERE i.group_id=? ORDER BY i.id DESC", (group_id,)).fetchall()
+
+
+def add_itinerary(user_id: int, data: dict, group_id: int | None) -> int:
+    with conn() as c:
+        return c.execute("""INSERT INTO itineraries (user_id, group_id, data, updated_by, created_at, updated_at)
+                            VALUES (?,?,?,?,?,?)""", (user_id, group_id, json.dumps(data), user_id, now(), now())).lastrowid
+
+
+def save_itinerary(itinerary_id: int, data: dict, version: int, user_id: int) -> bool:
+    """False when someone else saved first, so their change is never overwritten."""
+    with conn() as c:
+        return c.execute("""UPDATE itineraries SET data=?, version=version+1, updated_by=?, updated_at=?
+                            WHERE id=? AND version=?""", (json.dumps(data), user_id, now(), itinerary_id, version)).rowcount == 1
+
+
+def share_itinerary(itinerary_id: int, group_id: int | None):
+    with conn() as c:
+        c.execute("UPDATE itineraries SET group_id=?, version=version+1 WHERE id=?", (group_id, itinerary_id))
+
+
+def delete_itinerary(itinerary_id: int):
+    with conn() as c:
+        c.execute("DELETE FROM itineraries WHERE id=?", (itinerary_id,))

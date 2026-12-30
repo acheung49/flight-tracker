@@ -27,6 +27,14 @@
   {% if b %}<div style="text-align:right"><div class="muted small">Best now</div><div style="font-weight:800;font-size:18px;color:var(--ink)">{% if b[1].price_points %}{{ '{:,}'.format(b[1].price_points) }} pts{% else %}${{ '{:,.0f}'.format(b[1].price_cash) }}{% endif %}</div>{% if best_rating.get(a.id) %}<div style="margin-top:4px">{{ rated(best_rating[a.id], true) }}</div>{% endif %}</div>{% endif %}
  </div></a>{% endfor %}</div>{% endif %}
 
+<div class="section-title"><h2>Trip plans</h2><a class="btn primary" href="/trips?group={{ g.id }}">+ Plan a trip</a></div>
+{% if not plans %}<div class="card"><div class="body empty"><p>No trip plans yet. Make one here, or open a trip you already have, press Trip and share it with this group.</p></div></div>
+{% else %}<div class="glist">{% for p, t in plans %}
+ <a class="card group-row" href="/trips?trip={{ p.id }}"><div class="body row" style="justify-content:space-between">
+  <div><div style="font-weight:700;font-size:17px;color:var(--ink)">{{ t.name }}</div>
+  <div class="muted small">{{ t.start|nice_date(true) }} · {{ t.days }} day{{ 's' if t.days != 1 }} · {{ t.places|length }} place{{ 's' if t.places|length != 1 }} · by {{ p.owner_name or p.owner_email }}</div></div>
+  <span class="chip blue">Open</span></div></a>{% endfor %}</div>{% endif %}
+
 <div class="card" id="discord" style="margin-top:24px"><div class="body">
  <h3>Discord</h3>
  {% if not bot_on %}<p class="muted">Ask the site owner to add clawdbot's token in the app's Configuration to turn this on.</p>
@@ -45,6 +53,6 @@
 {% if is_owner %}
 <details class="more" style="margin-top:24px"><summary>Group settings</summary>
  <form method="post" action="/groups/{{ g.id }}/rename" class="std row" style="margin-top:12px"><input name="name" value="{{ g.name }}" required maxlength="60" style="flex:1;min-width:200px"><button class="btn">Rename</button></form>
- <form method="post" action="/groups/{{ g.id }}/delete" style="margin-top:12px" onsubmit="return confirm('Delete this group? Its alerts stay with whoever made them.')"><button class="btn ghost">Delete group</button></form>
+ <form method="post" action="/groups/{{ g.id }}/delete" style="margin-top:12px" onsubmit="return confirm('Delete this group? Its alerts and trip plans stay with whoever made them.')"><button class="btn ghost">Delete group</button></form>
 </details>{% endif %}
 {% endblock %}

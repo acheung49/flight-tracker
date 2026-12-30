@@ -22,6 +22,13 @@ Alerts for award seats (points), cheap cash fares and hotels. Invite-only accoun
 - **prediction_market_data**: use free outside data in predictions: jet fuel and Brent oil prices (FRED, daily) and past years' average fares for US routes (US DOT, monthly). Turn off to skip.
 - **prediction_keep_days**: how long a finished prediction stays on screen with its "came true" or "didn't pan out" banner (default 14).
 
+## Trips
+The **Trips** page plans a trip day by day on a map. Import a Google Sheet (shared as "Anyone with the link"), an
+Excel or CSV file, or pasted cells, or search for places one at a time. Tabs and columns are recognised by their
+headings, and you can correct them before importing. A trip is private until you pick a trip group under
+**Trip > Who can see and change it**. Walking, driving and cycling times come from free OpenStreetMap services;
+transit times are rough guesses with a link to Google Maps. The page needs an internet connection. No keys or settings are needed.
+
 ## Price predictions
 The tracker sometimes guesses that a watched route will get cheaper soon, and shows it under **Price outlook**
 with a clear "Prediction" label. Guesses come from Google Flights' typical price range (free with each SerpApi
