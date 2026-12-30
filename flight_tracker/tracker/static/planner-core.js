@@ -70,7 +70,9 @@ function leg(trip,a,b){
  return{mode,auto:!o.mode,km:d,min:o.min!=null?o.min:Math.max(1,Math.round(d/SPEED[mode][0]*60+SPEED[mode][1])),set:o.min!=null}}
 function windowOf(p){const t=/^\d/.test(p.ideal||'')?toMin(p.ideal):null;if(t!=null)return{a:t,b:t+15,fixed:true};const w=IDEAL[p.ideal]||IDEAL.any;return{a:w[1],b:w[2],any:w===IDEAL.any}}
 /* Hotels carry check-in and check-out dates: a day starts where you woke up and ends where you sleep. */
-function bases(trip,day){const d=iso(addDays(trip.start,day-1)),h=trip.places.filter(p=>p.stay&&has(p));return{from:h.find(p=>p.stay.in<d&&d<=p.stay.out)||null,to:h.find(p=>p.stay.in<=d&&d<p.stay.out)||null}}
+function bases(trip,day){const d=iso(addDays(trip.start,day-1)),h=trip.places.filter(p=>p.stay&&has(p)),set=h.find(p=>p.id===trip.base?.[day]);
+ if(set)return{from:set,to:set,set:true}; // chosen by hand for this day
+ return{from:h.find(p=>p.stay.in<d&&d<=p.stay.out)||null,to:h.find(p=>p.stay.in<=d&&d<p.stay.out)||null}}
 /* A day with a flight or a change of hotel. */
 const busy=(trip,day)=>{const d=iso(addDays(trip.start,day-1)),b=bases(trip,day);return(trip.events||[]).some(e=>e.date===d)||trip.places.some(p=>p.stay)&&b.from!==b.to};
 const startOf=(trip,day)=>toMin(trip.starts?.[day]||trip.dayStart)??540;
@@ -274,6 +276,14 @@ function readBook(sheets,force={}){
  tabs.forEach(t=>found.push({name:t.s.name,kind:t.kind,n:t.n}));
  return{title:label(/^trip name:?$/i),start,days:start&&last?Math.min(60,Math.max(1,diff(last))):Math.max(0,...places.map(p=>p.day)),found,places,stays,events}}
 
+/* Sheets and map services use many words for the same few kinds of place. */
+const CATS={food:['🍽️','Food',/food|restaurant|caf[eé]|coffee|bar\b|pub|bakery|dessert|drink|eat|dining|breakfast|lunch|dinner|snack|ice.?cream/],shop:['🛍️','Shop',/shop|store|mall|market|retail|outlet/],activity:['⚡','Activity',/activit|experience|tour|class|theme|amusement|sport|show|entertain|nightlife|leisure|zoo|aquarium/],sights:['🎯','Sights',/sight|attraction|museum|temple|shrine|park|garden|landmark|view|historic|castle|monument|nature|gallery|church|tourism|beach/]};
+const catOf=p=>{const t=(p.type||'').toLowerCase();return t?Object.keys(CATS).find(k=>CATS[k][2].test(t))||'':''};
+/* Places that aren't on this day, nearest to one of its stops first. */
+function nearby(stops,others){
+ const on=stops.map((p,i)=>({p,n:i+1})).filter(x=>has(x.p));
+ return others.map(p=>{let best=null;if(has(p))for(const x of on){const d=km(p,x.p);if(!best||d<best.km)best={km:d,n:x.n,id:x.p.id}}return{p,near:best}}).sort((a,b)=>(a.near?a.near.km:1e9)-(b.near?b.near.km:1e9))}
+
 /* ---------- Two people, one trip ---------- */
 /* Same content, whatever order the fields come in. */
 const tidy=v=>Array.isArray(v)?v.map(tidy):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).filter(k=>v[k]!=null).sort().map(k=>[k,tidy(v[k])])):v;
@@ -296,8 +306,8 @@ function merge(base,mine,theirs){
  const[lead,rest]=moved?[mine.places,theirs.places]:[theirs.places,mine.places],order=lead.map(p=>p.id).filter(id=>keep.has(id));
  rest.forEach((p,i)=>{if(!keep.has(p.id)||order.includes(p.id))return;let at=0;for(let j=i-1;j>=0;j--){const k=order.indexOf(rest[j].id);if(k>=0){at=k+1;break}}order.splice(at,0,p.id)});
  const key=e=>JSON.stringify(tidy(e)),keys=l=>new Set((l||[]).map(key)),be=keys(base.events),me=keys(mine.events),he=keys(theirs.events);
- return{...mergeFields(base,mine,theirs,['places','legs','starts','events']),places:order.map(id=>keep.get(id)),
-  legs:mergeFields(base.legs||{},mine.legs||{},theirs.legs||{}),starts:mergeFields(base.starts||{},mine.starts||{},theirs.starts||{}),
+ return{...mergeFields(base,mine,theirs,['places','legs','starts','base','events']),places:order.map(id=>keep.get(id)),
+  legs:mergeFields(base.legs||{},mine.legs||{},theirs.legs||{}),starts:mergeFields(base.starts||{},mine.starts||{},theirs.starts||{}),base:mergeFields(base.base||{},mine.base||{},theirs.base||{}),
   events:[...(theirs.events||[]).filter(e=>me.has(key(e))||!be.has(key(e))),...(mine.events||[]).filter(e=>!he.has(key(e))&&!be.has(key(e)))]}}
-return{same,merge,showAs,bases,busy,readBook,kindOf,clean,IDEAL,FIELDS,hm,toMin,iso,addDays,hoursOn,km,has,leg,windowOf,schedule,cost,optimise,group,parseTable,mapColumns,parseDate,parseDur,parseIdeal,fromLink,rowsToPlaces}})();
+return{CATS,catOf,nearby,same,merge,showAs,bases,busy,readBook,kindOf,clean,IDEAL,FIELDS,hm,toMin,iso,addDays,hoursOn,km,has,leg,windowOf,schedule,cost,optimise,group,parseTable,mapColumns,parseDate,parseDur,parseIdeal,fromLink,rowsToPlaces}})();
 if(typeof module!=='undefined')module.exports=Core;

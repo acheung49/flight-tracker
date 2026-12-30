@@ -29,6 +29,10 @@ headings, and you can correct them before importing. A trip is private until you
 **Trip > Who can see and change it**. Walking, driving and cycling times come from free OpenStreetMap services;
 transit times are rough guesses with a link to Google Maps. The page needs an internet connection. No keys or settings are needed.
 
+On a day, the **Food**, **Shop**, **Activity** and **Sights** buttons show places from the trip that aren't on that day,
+nearest first, with the date if they are already planned; **Hide planned** leaves only what still needs a day. Use the
+arrows or **Order this day by** to change the order, and **Start and end at** to pick another hotel for that day.
+
 ## Price predictions
 The tracker sometimes guesses that a watched route will get cheaper soon, and shows it under **Price outlook**
 with a clear "Prediction" label. Guesses come from Google Flights' typical price range (free with each SerpApi

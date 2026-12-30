@@ -97,13 +97,15 @@ def clean(data) -> dict:
             legs[k] = {"mode": leg["mode"], **({} if minutes is None else {"min": minutes})}
     starts = {k: v for k, v in (data["starts"] if isinstance(data.get("starts"), dict) else {}).items()
               if re.fullmatch(r"[1-9]\d?", k) and _time(v)}
+    base = {k: v for k, v in (data["base"] if isinstance(data.get("base"), dict) else {}).items()
+            if re.fullmatch(r"[1-9]\d?", k) and isinstance(v, str) and v in seen}  # the hotel picked for a day
     events = [{"date": e["date"], "time": _time(e.get("time")), "text": _text(e.get("text"), 400)}
               for e in (data["events"] if isinstance(data.get("events"), list) else [])[:500]
               if isinstance(e, dict) and _date(e.get("date"))]
     walk = _num(data.get("walkMax"), 0, 50)
     far = data.get("far")
     return {"name": _text(data.get("name"), 120).strip() or "Untitled trip", "start": data["start"],
-            "days": _int(data.get("days"), 1, MAX_DAYS, 3), "dayStart": _time(data.get("dayStart"), "09:00"), "starts": starts,
+            "days": _int(data.get("days"), 1, MAX_DAYS, 3), "dayStart": _time(data.get("dayStart"), "09:00"), "starts": starts, "base": base,
             "far": far if isinstance(far, str) and far in MODES else "transit", "walkMax": 1.5 if walk is None else walk,
             "legs": legs, "events": events, "places": places}
 
