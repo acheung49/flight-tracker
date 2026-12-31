@@ -8,7 +8,7 @@ const dateText=(d,o={weekday:'short',day:'numeric',month:'short'})=>d.toLocaleDa
 const clock=new Intl.DateTimeFormat(undefined,{hour:'numeric',minute:'2-digit'}),ht=m=>clock.format(new Date(2000,0,1,0,Math.round(m))),ts=s=>s&&Core.toMin(s)!=null?ht(Core.toMin(s)):'';Core.showAs(ht);
 const dur=m=>m<60?m+' min':Math.floor(m/60)+' h'+(m%60?' '+m%60+' min':'');
 const dist=k=>k<1?Math.round(k*100)*10+' m':k.toFixed(1)+' km';
-const newTrip=(o={})=>({id:uid(),name:'New trip',start:iso(addDays(iso(new Date()),1)),days:3,dayStart:'09:00',starts:{},far:'transit',walkMax:1.5,legs:{},events:[],places:[],...o});
+const newTrip=(o={})=>({id:uid(),name:'New trip',start:iso(addDays(iso(new Date()),1)),days:3,dayStart:'09:00',starts:{},base:{},far:'transit',walkMax:1.5,legs:{},events:[],places:[],...o});
 const newPlace=o=>({id:uid(),type:'',name:'',addr:'',lat:null,lng:null,day:0,hours:'',ideal:'any',dur:60,notes:'',...o});
 
 function sample(){
@@ -30,7 +30,7 @@ const trip=id=>S.trips.find(t=>t.id===id),T=()=>trip(S.cur)||S.trips[0],isSample
 const put=t=>{const i=S.trips.findIndex(x=>x.id===t.id);if(i<0)S.trips.push(t);else S.trips[i]=t};
 const dirty=id=>M.has(id)&&!Core.same(M.get(id).base,trip(id));
 const local={get:k=>{try{return JSON.parse(localStorage.getItem(k))}catch{return null}},set:(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v))}catch{}}};
-function show(id){S.cur=id;view=1;sel=null;local.set(CUR,id);render()}
+function show(id){pop?.remove();S.cur=id;view=1;sel=null;local.set(CUR,id);render()}
 function commit(fn){const t=T(),before=JSON.stringify(t);fn();const after=JSON.stringify(t);if(before!==after){undo.push({id:t.id,before,after});if(undo.length>40)undo.shift();push(t.id)}draw()}
 
 /* Answers {ok,status,data}, or null after telling the person what went wrong. */
@@ -110,14 +110,15 @@ const qRoute=queue(1100),qNom=queue(1100),qPhoton=queue(350);
 async function getJSON(u){const r=await fetch(u,{signal:AbortSignal.timeout?.(15000)});if(!r.ok)throw Error('HTTP '+r.status);return r.json()}
 /* Photon answers while you type. Nominatim is slower and does not allow that, so it only steps in for whole searches. */
 let photonBad=0;
+const kind=(k,v)=>k==='shop'||v==='marketplace'?'Shopping':/restaurant|cafe|fast_food|food_court|^bar$|pub|ice_cream|bakery/.test(v||'')?'Food':/theme_park|zoo|aquarium|cinema|theatre|stadium|sports|water_park/.test(v||'')?'Activity':k==='tourism'&&!/hotel|hostel|guest_house|apartment|motel/.test(v||'')||k==='historic'||/place_of_worship|^park$|garden|viewpoint/.test(v||'')?'Sight Seeing':'';
 async function photon(q,near,limit){
  const j=await qPhoton(()=>getJSON('https://photon.komoot.io/api/?limit='+limit+'&q='+encodeURIComponent(q)+(near?'&lat='+near.lat.toFixed(3)+'&lon='+near.lng.toFixed(3):'')));
  return(j.features||[]).map(f=>{const p=f.properties,a=[[p.housenumber,p.street].filter(Boolean).join(' '),p.district,p.city||p.county,p.state,p.country].filter(Boolean);
-  return{name:p.name||a[0]||q,addr:[...new Set(a)].filter(x=>x!==p.name).join(', '),lng:f.geometry.coordinates[0],lat:f.geometry.coordinates[1],osm:p.osm_type&&p.osm_id?p.osm_type+p.osm_id:null}})}
+  return{name:p.name||a[0]||q,addr:[...new Set(a)].filter(x=>x!==p.name).join(', '),lng:f.geometry.coordinates[0],lat:f.geometry.coordinates[1],osm:p.osm_type&&p.osm_id?p.osm_type+p.osm_id:null,type:kind(p.osm_key,p.osm_value)}})}
 async function nominatim(q,near,limit){
  const box=near?`&viewbox=${near.lng-1},${near.lat+1},${near.lng+1},${near.lat-1}`:'';
  const j=await qNom(()=>getJSON('https://nominatim.openstreetmap.org/search?format=jsonv2&extratags=1&limit='+limit+'&q='+encodeURIComponent(q)+box));
- return j.map(p=>({name:p.name||p.display_name.split(',')[0],addr:p.display_name.split(', ').slice(p.name?1:0).join(', '),lng:+p.lon,lat:+p.lat,osm:p.osm_type?p.osm_type[0].toUpperCase()+p.osm_id:null,hours:p.extratags?.opening_hours||''}))}
+ return j.map(p=>({name:p.name||p.display_name.split(',')[0],addr:p.display_name.split(', ').slice(p.name?1:0).join(', '),lng:+p.lon,lat:+p.lat,osm:p.osm_type?p.osm_type[0].toUpperCase()+p.osm_id:null,hours:p.extratags?.opening_hours||'',type:kind(p.category,p.type)}))}
 async function find(q,near,limit=6,typing=false){
  let got=[];if(photonBad<2)try{got=await photon(q,near,limit);photonBad=0}catch(e){photonBad++;if(typing)throw e}else if(typing)throw Error('typing');
  return got.length||typing?got:nominatim(q,near,limit)}
@@ -161,32 +162,57 @@ function editor(p){const t=T(),fx=fixed(p);
  <label>Ideal time<select data-e="ideal" id="e-ideal">${Object.entries(IDEAL).map(([k,v])=>`<option value="${k}" ${p.ideal===k?'selected':''}>${v[0]}</option>`).join('')}<option value="fixed" ${fx?'selected':''}>Exact time</option></select></label>
  ${fx?`<label>At<input data-e="at" id="e-at" type="time" value="${p.ideal}"></label>`:'<span></span>'}
  <label class="wide">Opening hours<input data-e="hours" id="e-hours" value="${esc(p.hours)}" placeholder="Tue-Sun 9am-5pm, closed Mon"></label>
+ <label>Kind<select data-e="type" id="e-type"><option value="">Other</option>${Object.entries(CATS).map(([k,c])=>`<option value="${KINDS[k]}" ${Core.catOf(p)===k?'selected':''}>${c[1]}</option>`).join('')}</select></label><span></span>
  <label class="check wide"><input type="checkbox" data-e="book" id="e-book" ${p.book?'checked':''}>Still needs booking</label>`}
  <label class="wide">Notes<textarea data-e="notes" id="e-notes" rows="2">${esc(p.notes)}</textarea></label>
- <div class="wide row">${p.stay?'':'<button data-a="up">Move up</button><button data-a="down">Move down</button>'}<button data-a="locate">${has(p)?'Move pin':'Place on map'}</button><button data-a="base">${p.stay?'Not a hotel':'Use as hotel'}</button><button data-a="del">Remove</button></div>
+ <div class="wide row"><button data-a="locate">${has(p)?'Move pin':'Place on map'}</button><button data-a="base">${p.stay?'Not a hotel':'Use as hotel'}</button><button data-a="del">Remove</button></div>
  <a class="wide" href="${esc(gfind(p))}" target="_blank" rel="noopener">Check it on Google Maps</a></div>`}
 function stopRow(p,n,r,date){
  return`<li><div class="stop" data-id="${p.id}"><span class="num" draggable="true" title="Drag to reorder">${n}</span><div><button class="name" data-a="sel" id="n-${p.id}" aria-expanded="${sel===p.id}">${esc(p.name)}</button>
  <div class="meta">${[p.must?'Must-do':'',p.type,r?hoursText(p,date):p.hours,p.stay?dateText(addDays(p.stay.in,0))+' to '+dateText(addDays(p.stay.out,0)):'',idealText(p),p.stay?'':dur(p.dur)].filter(Boolean).map(esc).join(' · ')}</div>${p.notes?`<div class="meta">${esc(p.notes)}</div>`:''}
  ${(r?r.issues:has(p)?[]:['Not on the map yet']).map(i=>`<span class="warn">${esc(i)}</span>`).join('')}${p.check?`<span class="warn">${p.check==='area'?'Only the area was found. Check this pin.':'Far from the other places. Check this pin.'}</span>`:''}${p.book?'<span class="warn">Needs booking</span>':''}</div>
- <div class="when">${r?ht(r.begin)+'<br>'+ht(r.end):''}</div>${sel===p.id?editor(p):''}</div></li>`}
+ <div class="when">${r?ht(r.begin)+'<br>'+ht(r.end):''}${p.stay?'':`<div class="mv"><button data-a="up" id="up-${p.id}" aria-label="Move ${esc(p.name)} up">▲</button><button data-a="down" id="dn-${p.id}" aria-label="Move ${esc(p.name)} down">▼</button></div>`}</div>${sel===p.id?editor(p):''}</div></li>`}
 function eventsOf(t,d){const k=iso(addDays(t.start,d-1)),e=(t.events||[]).filter(e=>e.date===k).sort((a,b)=>a.time<b.time?-1:1);return e.length?`<ul class="ev">${e.map(e=>`<li><b>${esc(ts(e.time))}</b> ${esc(e.text)}</li>`).join('')}</ul>`:''}
 function renderDay(t,d){
- const s=plan(t,d);let h=eventsOf(t,d);
- if(!s.rows.length)return h+`<p class="empty">Nothing planned for this day. Search for a place above, drop a pin on the map, or import a sheet.</p>`;
+ const s=plan(t,d);let h=eventsOf(t,d)+hotelPick(t,d);
+ if(!s.rows.length)return h+`<p class="empty">Nothing planned for this day. Search for a place above, drop a pin on the map, or import a sheet.</p>`+extraList(t,d);
+ h+=extraList(t,d);if(filtering())h+='<h2>This day</h2>';
  h+=`<p class="sum"><b>${ht(s.rows[0].leg?Core.toMin(t.starts[d]||t.dayStart):s.rows[0].begin)} to ${ht(s.end)}</b> · ${s.rows.length} stop${s.rows.length>1?'s':''} · ${dur(s.travel)} travelling · ${dist(s.km)}${s.issues?` · <span class="err">${s.issues} timing problem${s.issues>1?'s':''}</span>`:''}</p>`;
- h+=`<fieldset><legend>Order this day by</legend><div class="seg"><button data-o="smart" title="Balances travel, opening hours and ideal times">Best mix</button><button data-o="distance" title="Shortest distance">Distance</button><button data-o="hours" title="Arrive while places are open">Opening hours</button><button data-o="ideal" title="Match each place's ideal time">Ideal time</button></div></fieldset><ol class="stops">`;
+ h+=`<fieldset><legend>Order this day by</legend><div class="seg"><button data-o="smart" title="Balances travel, opening hours and ideal times">Best mix</button><button data-o="distance" title="Shortest way round from your hotel and back">Shortest route</button><button data-o="hours" title="Arrive while places are open">Opening hours</button><button data-o="ideal" title="Match each place's ideal time">Ideal time</button></div></fieldset><ol class="stops">`;
  let prev=s.base;s.rows.forEach((r,i)=>{if(prev&&r.leg)h+=`<li>${legRow(prev,r.p,r.leg)}</li>`;
   if(r.wait>=5)h+=`<li class="gap">${dur(Math.round(r.wait))} free before this stop</li>`;
   h+=stopRow(r.p,i+1,r,s.date);if(has(r.p))prev=r.p});
  if(s.back)h+=`<li>${legRow(prev,s.home,s.back)}</li>${s.back.long?'':`<li class="gap">At ${esc(s.home.name)} by ${ht(s.end)}</li>`}`;
  const g=gday(s);
- return h+`</ol><div class="tools"><label class="row">Start at <input type="time" id="daystart" value="${t.starts[d]||t.dayStart}" style="width:auto"></label>${g?`<a href="${g}" target="_blank" rel="noopener">Open this day in Google Maps</a>`:''}</div>`}
-function renderAll(t){const st=t.places.filter(p=>p.stay),nb=t.places.filter(p=>p.book).length;let h=nb?`<p class="sum err">${nb} place${nb>1?'s':''} still to book</p>`:'';
+ return h+`</ol><div class="tools"><label class="row">Start at <input type="time" id="daystart" value="${t.starts[d]||t.dayStart}" style="width:auto"></label>${g?`<a class="btn" href="${g}" target="_blank" rel="noopener">Open route in Google Maps</a>`:''}</div>`}
+/* ---------- Kinds of place, and what is already planned ---------- */
+const CATS=Core.CATS,KINDS={food:'Food',sights:'Sight Seeing',activity:'Activity',shop:'Shopping'};
+let cats=new Set(),hidePlanned=false,lost=false,pop=null;
+const planned=(t,p)=>p.day>=1&&p.day<=t.days,filtering=()=>cats.size>0||hidePlanned||lost&&view==='all';
+const passes=(t,p)=>lost&&view==='all'?!has(p):!p.stay&&(!cats.size||cats.has(Core.catOf(p)))&&(!hidePlanned||!planned(t,p));
+const badge=(t,p)=>planned(t,p)?`<span class="badge">📅 ${dateText(addDays(t.start,p.day-1),{day:'numeric',month:'short'})}</span>`:'';
+const extras=(t,d)=>filtering()?Core.nearby(d>0?onDay(t,d):[],t.places.filter(p=>passes(t,p)&&!(d>0&&p.day===d))):[];
+function renderChips(t){
+ const there=new Set(t.places.filter(p=>!p.stay).map(Core.catOf)),b=(on,k,x)=>`<button data-c="${k}" id="chip-${k}" aria-pressed="${on}">${x}</button>`;
+ for(const c of cats)if(!there.has(c))cats.delete(c);
+ const gone=t.places.filter(p=>!has(p)).length;if(!gone)lost=false;
+ $('chips').innerHTML=(gone?b(lost&&view==='all','lost',`⚠️ ${gone} not on the map`):'')+Object.entries(CATS).filter(([k])=>there.has(k)).map(([k,c])=>b(cats.has(k),k,c[0]+' '+c[1])).join('')+(view!==0&&t.places.some(p=>planned(t,p))?b(hidePlanned,'planned','Hide planned'):'')}
+function extraList(t,d){
+ if(!filtering())return'';const x=extras(t,d),what=lost&&view==='all'?'Not on the map':cats.size?[...cats].map(c=>CATS[c][1]).join(' and '):'Places';
+ return`<h2>${what}${lost&&view==='all'?'':hidePlanned?' left to plan':d?' not on this day':''}</h2>${lost&&view==='all'?'<p class="sum">The search didn’t find these. Open one, then press “Place on map”.</p>':''}${x.length?`<ul class="extra">${x.slice(0,d?6:500).map(({p,near})=>`<li data-pin="${p.id}"><button class="name" data-open="${p.id}">${CATS[Core.catOf(p)]?.[0]||'📍'} ${esc(p.name)}</button>${badge(t,p)}<div class="meta">${near?`${dist(near.km)} from stop ${near.n}`:has(p)?'':'Not on the map yet'}</div>${d?`<button data-add="${p.id}" id="add-${p.id}">${planned(t,p)?'Move here':'Add'}</button>`:''}</li>`).join('')}</ul>${d&&x.length>6?`<p class="sum">The 6 closest. ${x.length-6} more are on the map or under “All days”.</p>`:''}`:'<p class="sum">None.</p>'}`}
+/* Puts a place on this day, right after the stop it is closest to. */
+function addHere(id){
+ if(!(view>0))return;pop?.remove();commit(()=>{const t=T(),p=t.places.find(p=>p.id===id);if(!p)return;const on=onDay(t,view),near=Core.nearby(on,[p])[0].near,i=near?near.n:on.length;p.day=view;on.splice(i,0,p);
+  // The place has to sit inside the day's slots before they are reordered.
+  setOrder(t,on)});toast('Added to this day. Undo takes it out again.')}
+function openPlace(id){const p=T().places.find(p=>p.id===id);if(!p)return;sel=id;view=p.stay?'all':planned(T(),p)?p.day:0;pop?.remove();render();$('n-'+id)?.scrollIntoView({block:'nearest'})}
+function hotelPick(t,d){const hs=t.places.filter(p=>p.stay&&has(p));if(hs.length<2)return'';const b=Core.bases({...t,base:{}},d),auto=[...new Set([b.from,b.to].filter(Boolean).map(p=>p.name))].join(', then ')||'none';
+ return`<label class="hotel">Start and end at<select id="dayhotel"><option value="">By dates: ${esc(auto)}</option>${hs.map(p=>`<option value="${p.id}" ${t.base?.[d]===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label>`}
+function renderAll(t){if(filtering())return extraList(t,0);const st=t.places.filter(p=>p.stay),nb=t.places.filter(p=>p.book).length;let h=nb?`<p class="sum err">${nb} place${nb>1?'s':''} still to book</p>`:'';
  if(st.length)h+=`<h2>Hotels</h2><ol class="stops" style="--day:${colour(0)}">${st.map(p=>stopRow(p,'H')).join('')}</ol>`;
- for(let d=1;d<=t.days;d++){const s=plan(t,d);h+=`<section style="--day:${colour(d)}"><h2><button data-v="${d}">Day ${d}, ${dateText(s.date)}</button></h2>${eventsOf(t,d)}${s.rows.length?`<p class="sum">${s.rows.length} stop${s.rows.length>1?'s':''} · ${dist(s.km)}${s.issues?` · <span class="err">${s.issues} timing problem${s.issues>1?'s':''}</span>`:''}</p><ol class="mini">${s.rows.map((r,i)=>`<li><i>${i+1}</i><span>${esc(r.p.name)}</span><span>${ht(r.begin)}</span></li>`).join('')}</ol>`:eventsOf(t,d)?'':'<p class="sum">Nothing planned</p>'}</section>`}
+ for(let d=1;d<=t.days;d++){const s=plan(t,d);h+=`<section style="--day:${colour(d)}"><h2><button data-v="${d}">Day ${d}, ${dateText(s.date)}</button></h2>${eventsOf(t,d)}${s.rows.length?`<p class="sum">${s.rows.length} stop${s.rows.length>1?'s':''} · ${dist(s.km)}${s.issues?` · <span class="err">${s.issues} timing problem${s.issues>1?'s':''}</span>`:''}</p><ol class="mini">${s.rows.map((r,i)=>`<li data-pin="${r.p.id}"><i>${i+1}</i><span>${esc(r.p.name)}</span><span>${ht(r.begin)}</span></li>`).join('')}</ol>`:eventsOf(t,d)?'':'<p class="sum">Nothing planned</p>'}</section>`}
  return h+`<div class="tools"><button data-g="all">Regroup all days by area</button><button data-print>Print</button></div>`}
-function renderIdeas(t){const ps=onDay(t,0);
+function renderIdeas(t){const ps=onDay(t,0).filter(p=>!cats.size||cats.has(Core.catOf(p)));if(!ps.length&&cats.size)return'<p class="empty">None of this kind is waiting for a day.</p>';
  return ps.length?`<p class="sum">${ps.length} place${ps.length>1?'s':''} without a day.</p><div class="tools" style="margin:0 0 12px"><button class="main" data-g="fit">Fit these into days</button></div><ol class="stops">${ps.map((p,i)=>stopRow(p,i+1)).join('')}</ol>`:'<p class="empty">Every place has a day. Anything you save without a day shows up here.</p>'}
 function render(){
  const t=T(),foc=document.activeElement?.id,car=foc&&document.activeElement.selectionStart;
@@ -196,7 +222,7 @@ function render(){
  $('tabs').innerHTML=[['all','All days',(n=>n+' place'+(n===1?'':'s'))(t.places.filter(p=>!p.stay).length)],...Array.from({length:t.days},(_,i)=>[i+1,'Day '+(i+1),dateText(addDays(t.start,i))]),[0,'Not planned',n+' place'+(n===1?'':'s')]].map(([v,a,b])=>`<button data-v="${v}" id="tab-${v}" aria-pressed="${view===v}" style="--c:${v==='all'?'#15181c':colour(v)}">${a}<small>${b}</small></button>`).join('');
  $('list').style.setProperty('--day',colour(view==='all'?0:view));
  $('list').innerHTML=(view==='all'?renderAll(t):view?renderDay(t,view):renderIdeas(t))+`<footer>${isSample(t)?'':M.get(t.id)?.group_id?'Everyone in the group can see and change this trip. ':'Only you can see this trip. Share it from the Trip button. '}Search by Photon and Nominatim, routes by OSRM and FOSSGIS, all from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> data. <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">Fix the map</a>. Check opening hours before you go.</footer>`;
- $('b-undo').disabled=!undo.length;state();
+ $('b-undo').disabled=!undo.length;state();renderChips(t);
  if(foc&&$(foc)&&document.activeElement===document.body){$(foc).focus({preventScroll:true});try{$(foc).setSelectionRange(car,car)}catch{}}
  if(view>0)loadRoutes(t,view);drawMap()}
 
@@ -210,26 +236,42 @@ function initMap(){
   map.addLayer({id:'r0',type:'line',source:'r',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#fff','line-width':8,'line-opacity':.85}});
   map.addLayer({id:'r1',type:'line',source:'r',filter:['==',['get','dash'],false],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['get','c'],'line-width':4.5}});
   map.addLayer({id:'r2',type:'line',source:'r',filter:['==',['get','dash'],true],paint:{'line-color':['get','c'],'line-width':4,'line-dasharray':[1.6,1.2]}});ready=true;drawMap()};
- map.on('style.load',layers);
+ map.on('style.load',layers);map.on('zoom',fitPills);
  let swapped=false;map.on('error',()=>{if(!swapped&&!map.isStyleLoaded()&&!ready){swapped=true;map.setStyle(RASTER)}});
  const drop=e=>dropPin(e.lngLat);map.on('contextmenu',drop);map.on('click',e=>pinning&&drop(e));
  drawMap()}
 function setPinning(on,id=null){pinning=on;pinFor=id;$('pinmode').setAttribute('aria-pressed',on);$('pinmode').textContent=on?'Click the map, or cancel':'Drop a pin';if(map)map.getCanvas().style.cursor=on?'crosshair':''}
 function dropPin(l){const id=pinFor;setPinning(false);
  commit(()=>{const t=T();if(id){const p=t.places.find(p=>p.id===id);if(p){p.lat=l.lat;p.lng=l.lng;delete p.check}}else{const p=newPlace({name:'Dropped pin',lat:l.lat,lng:l.lng,day:view==='all'?0:view});t.places.push(p);if(view==='all')view=0;sel=p.id}})}
+const BED='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 19V6M3 16h18v3M21 16v-3a3 3 0 0 0-3-3h-7v6"/><circle cx="7" cy="11.5" r="1.6"/></svg>',ICON={walk:'🚶',transit:'🚆',drive:'🚗',bike:'🚲'};
+/* Travel time on each part of the route. Left out where the two pins are too close to fit it. */
+let legs=[];
+function pills(t,d){const s=plan(t,d);let prev=s.base;const add=(a,b,l)=>{if(!a||!has(b)||!l||l.long||l.none)return;const line=routed(a,b,l.mode)?.line,c=line?.length>2?along(line):[(a.lng+b.lng)/2,(a.lat+b.lat)/2],el=document.createElement('div');
+  el.className='pill';el.textContent=ICON[l.mode]+' '+dur(l.min);const m=new maplibregl.Marker({element:el}).setLngLat(c).addTo(map);marks.push(m);legs.push([el,a,b])};
+ for(const r of s.rows){add(prev,r.p,r.leg);if(has(r.p))prev=r.p}if(s.back)add(prev,s.home,s.back);fitPills()}
+function along(line){const d=line.slice(1).map((q,i)=>Math.hypot((q[0]-line[i][0])*Math.cos(q[1]*Math.PI/180),q[1]-line[i][1]));let half=d.reduce((a,x)=>a+x,0)/2;for(let i=0;i<d.length;i++){if(half<=d[i]){const f=d[i]?half/d[i]:0;return[0,1].map(k=>line[i][k]+(line[i+1][k]-line[i][k])*f)}half-=d[i]}return line.at(-1)}
+function fitPills(){for(const[el,a,b]of legs){const p=map.project([a.lng,a.lat]),q=map.project([b.lng,b.lat]);el.style.visibility=Math.hypot(p.x-q.x,p.y-q.y)<90?'hidden':''}}
+/* A place that isn't on this day: what it is, when it's planned, and a button to put it here. */
+function card(t,p){pop?.remove();const el=document.createElement('div'),near=Core.nearby(onDay(t,view),[p])[0].near;el.className='card';
+ el.innerHTML=`<b>${esc(p.name)}</b> ${badge(t,p)}<p>${[p.type,near?`${dist(near.km)} from stop ${near.n}`:'',hoursText(p,addDays(t.start,view-1))].filter(Boolean).map(esc).join(' · ')}</p><button class="main" data-x="add">${planned(t,p)?'Move to':'Add to'} day ${view}</button> <button data-x="open">Details</button>`;
+ el.onclick=e=>{const x=e.target.dataset.x;if(x==='add')addHere(p.id);else if(x)openPlace(p.id)};
+ pop=new maplibregl.Popup({offset:18,maxWidth:'270px'}).setLngLat([p.lng,p.lat]).setDOMContent(el).addTo(map)}
 function drawMap(){
  if(!map)return;const t=T(),days=view==='all'?Array.from({length:t.days+1},(_,i)=>i):[view],feats=[],show=[];
- marks.forEach(m=>m.remove());marks=[];
- for(const d of days){const ps=onDay(t,d);ps.forEach((p,i)=>has(p)&&show.push([p,i+1,d]));if(!d)continue;
+ marks.forEach(m=>m.remove());marks=[];legs=[];
+ for(const d of days){const ps=onDay(t,d);ps.forEach((p,i)=>has(p)&&(view>0||lost||!filtering()||passes(t,p))&&show.push([p,i+1,d]));if(!d)continue;
   const s=plan(t,d);let prev=s.base;const add=(a,b,l)=>{if(!a||!has(b)||!l||l.long)return;const r=routed(a,b,l.mode);feats.push({type:'Feature',properties:{c:colour(d),dash:l.mode==='transit'},geometry:{type:'LineString',coordinates:r?.line?.length>1?r.line:[[a.lng,a.lat],[b.lng,b.lat]]}})};
   for(const r of s.rows){add(prev,r.p,r.leg);if(has(r.p))prev=r.p}if(s.back)add(prev,s.home,s.back)}
+ if(view>0)pills(t,view);
  const homes=view==='all'?t.places.filter(p=>p.stay):view?Object.values(Core.bases(t,view)).filter(Boolean):[];for(const h of new Set(homes))if(has(h))show.push([h,'H',0]);
- for(const[p,n,d]of show){const el=document.createElement('button');el.className='pin'+(sel===p.id?' sel':'');el.style.setProperty('--day',colour(d));el.setAttribute('aria-label',p.name);
-  el.innerHTML=`<b><span>${n}</span></b>${view==='all'&&sel!==p.id?'':`<em>${esc(p.name)}</em>`}`;
+ for(const[p,n,d]of show){const el=document.createElement('button');el.dataset.p=p.id;el.className='pin'+(sel===p.id?' sel':'')+(n==='H'?' hotel':'');el.onmouseenter=()=>light(p.id);el.onmouseleave=()=>light(null);el.style.setProperty('--day',colour(d));el.setAttribute('aria-label',p.name);
+  el.innerHTML=`<b><span>${n==='H'?BED:n}</span></b>${view==='all'&&sel!==p.id?'':`<em>${esc(p.name)}</em>`}`;
   el.onclick=e=>{e.stopPropagation();sel=p.id;view=p.stay?'all':p.day<=t.days?p.day:0;render();document.querySelector(`[data-id="${p.id}"]`)?.scrollIntoView({block:'nearest'})};
   marks.push(new maplibregl.Marker({element:el,anchor:'bottom',offset:[0,-5]}).setLngLat([p.lng,p.lat]).addTo(map))}
+ if(view>0)for(const{p}of extras(t,view)){if(!has(p))continue;const el=document.createElement('button');el.dataset.p=p.id;el.className='dot'+(planned(t,p)?' done':'');el.textContent=CATS[Core.catOf(p)]?.[0]||'📍';el.setAttribute('aria-label',p.name);
+  el.onmouseenter=()=>light(p.id);el.onmouseleave=()=>light(null);el.onclick=e=>{e.stopPropagation();card(t,p)};marks.push(new maplibregl.Marker({element:el}).setLngLat([p.lng,p.lat]).addTo(map))}
  if(ready)map.getSource('r')?.setData({type:'FeatureCollection',features:feats});
- const k=t.id+view+show.map(x=>x[0].id).sort();if(show.length&&k!==fitted){const first=!fitted;fitted=k;const b=new maplibregl.LngLatBounds();show.forEach(x=>b.extend([x[0].lng,x[0].lat]));map.fitBounds(b,{padding:innerWidth<760?50:90,maxZoom:15,duration:first||matchMedia('(prefers-reduced-motion:reduce)').matches?0:600})}}
+ const k=t.id+view+show.map(x=>x[0].id).sort();if(show.length&&k!==fitted){const first=!fitted;fitted=k;const b=new maplibregl.LngLatBounds();show.forEach(x=>b.extend([x[0].lng,x[0].lat]));map.fitBounds(b,{padding:innerWidth<760?{top:105,right:65,bottom:45,left:45}:90,maxZoom:15,duration:first||matchMedia('(prefers-reduced-motion:reduce)').matches?0:600})}}
 
 /* ---------- Search box ---------- */
 let sq=0,st,hits=[];
@@ -238,15 +280,17 @@ async function look(typing){const q=$('q').value.trim(),me=++sq;if(!q)return;con
   catch{if(me!==sq)return;$('hits').innerHTML=typing?'<p>Press Enter to search.</p>':'<p>Search is not responding. Try again in a moment, or drop a pin on the map.</p>'}$('hits').hidden=false}
 const near0=()=>{const p=T().places.find(has);if(map&&map.getZoom()>5){const c=map.getCenter();return{lat:c.lat,lng:c.lng}}return p||null};
 $('hits').onclick=e=>{const b=e.target.closest('[data-h]');if(!b)return;const h=hits[b.dataset.h],id=pinFor;$('q').value='';$('hits').hidden=true;
- if(id){setPinning(false);commit(()=>{const p=T().places.find(p=>p.id===id);if(p){Object.assign(p,{lat:h.lat,lng:h.lng,osm:h.osm,addr:h.addr});delete p.check}});fillHours(S.cur,[id]);return}
+ if(id){setPinning(false);commit(()=>{const p=T().places.find(p=>p.id===id);if(p){Object.assign(p,{lat:h.lat,lng:h.lng,osm:h.osm,addr:h.addr,type:p.type||h.type||''});delete p.check}});fillHours(S.cur,[id]);return}
  const p=newPlace({...h,day:view==='all'?0:view});commit(()=>{T().places.push(p);if(view==='all')view=0;sel=p.id});fillHours(S.cur,[p.id])};
 addEventListener('click',e=>{if(!e.target.closest('.search'))$('hits').hidden=true});
 $('q').onkeydown=e=>{if(e.key==='Escape')$('hits').hidden=true;if(e.key==='Enter'){const b=!$('hits').hidden&&$('hits').querySelector('button');if(b)b.click();else{clearTimeout(st);look(false)}}};
 
 /* ---------- List actions ---------- */
-$('tabs').onclick=e=>{const b=e.target.closest('[data-v]');if(b){view=b.dataset.v==='all'?'all':+b.dataset.v;sel=null;render();$('list').scrollTop=0;$('tab-'+view).focus()}};
+$('tabs').onclick=e=>{const b=e.target.closest('[data-v]');if(b){pop?.remove();view=b.dataset.v==='all'?'all':+b.dataset.v;sel=null;render();$('list').scrollTop=0;$('tab-'+view).focus()}};
 $('list').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=T(),id=b.closest('[data-id]')?.dataset.id;
  if(b.dataset.v){view=+b.dataset.v;render();return}
+ if(b.dataset.add){addHere(b.dataset.add);return}
+ if(b.dataset.open){openPlace(b.dataset.open);return}
  if(b.dataset.o){const before=plan(t,view);commit(()=>orderDay(T(),view,b.dataset.o));const a=plan(T(),view);toast(`${dist(before.km)} is now ${dist(a.km)}, ${a.issues||'no'} timing problem${a.issues===1?'':'s'}`);return}
  if('print'in b.dataset){print();return}
  if(b.dataset.g){commit(()=>regroup(T(),b.dataset.g));toast(b.dataset.g==='all'?'Days regrouped by area. Undo puts them back.':'Added to the days they fit best');return}
@@ -257,8 +301,14 @@ $('list').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=T(
   case'del':commit(()=>{const t=T();t.places=t.places.filter(x=>x.id!==id);sel=null});toast('Removed. Undo brings it back.');break;
   case'base':commit(()=>{const t=T(),q=t.places.find(x=>x.id===id);if(q.stay){delete q.stay;q.dur=q.dur||60;view=0}else{q.stay={in:t.start,out:iso(addDays(t.start,Math.max(1,t.days-1)))};q.day=0;view='all'}});toast(T().places.find(x=>x.id===id).stay?'Days now start and end here. Set the check-in and check-out dates.':'No longer a hotel');break;
   case'locate':setPinning(true,id);$('q').value=p.name;$('q').focus();$('q').oninput();toast('Pick a search result, or click the map');break}};
+$('chips').onclick=e=>{const c=e.target.closest('[data-c]')?.dataset.c;if(!c)return;if(c==='lost'){lost=!(lost&&view==='all');if(lost){view='all';sel=null}}else if(c==='planned')hidePlanned=!hidePlanned;else cats.has(c)?cats.delete(c):cats.add(c);pop?.remove();render();$('chip-'+c)?.focus()};
+/* Pointing at a place in the list lifts its pin, and the other way round. */
+function light(id){for(const m of marks){const e=m.getElement();e.classList.toggle('hot',!!id&&e.dataset.p===id)}document.querySelectorAll('#list .lit').forEach(x=>x.classList.remove('lit'));if(id)document.querySelector(`#list [data-id="${id}"],#list [data-pin="${id}"]`)?.classList.add('lit')}
+const rowOf=e=>{const r=e.target.closest?.('[data-id],[data-pin]');return r&&(r.dataset.id||r.dataset.pin)};
+$('list').onmouseover=e=>light(rowOf(e));$('list').onmouseleave=()=>light(null);
 $('list').onchange=e=>{const x=e.target,d=x.dataset,v=x.value;
  if(x.id==='daystart'){if(v)commit(()=>T().starts[view]=v);return}
+ if(x.id==='dayhotel'){commit(()=>{const t=T();t.base={...t.base};if(v)t.base[view]=v;else delete t.base[view]});return}
  if(d.leg!==undefined){commit(()=>{const l=T().legs;if(v)l[d.leg]={mode:v};else delete l[d.leg]});return}
  if(d.legmin!==undefined){const n=parseInt(v,10);commit(()=>{const l=T().legs,[a,b]=d.legmin.split('>').map(i=>T().places.find(p=>p.id===i)),o=l[d.legmin]||{};if(n>=0)l[d.legmin]={mode:Core.leg(T(),a,b).mode,min:n};else{delete o.min}});return}
  if(d.e){commit(()=>{const p=T().places.find(p=>p.id===sel);if(!p)return;
@@ -340,7 +390,7 @@ function openBook(sheets,force){
  const b=Core.readBook(sheets,force);
  if(!force&&(sheets.length===1&&b.found[0].kind!=='calendar'||b.found.every(f=>f.kind==='skip')))return preview(sheets[0].rows);
  const KIND={skip:'Skip',places:'Places',hotels:'Hotels',calendar:'Calendar',transit:'Flights and trains'};D={kind:'book',sheets,force:force||{},book:b};
- open(`<h1 id="dlgh">Check what was found</h1><p>${b.places.length} places, ${b.stays.length} hotel${b.stays.length===1?'':'s'} and ${b.events.length} flight or train times${b.start?`, starting ${dateText(addDays(b.start,0),{day:'numeric',month:'long',year:'numeric'})}`:''}. Change any tab that was read wrong.</p>
+ open(`<h1 id="dlgh">Check what was found</h1><p>${b.places.length} places, ${b.stays.length} hotel${b.stays.length===1?'':'s'} and ${b.events.length} flights, trains and day notes${b.start?`, starting ${dateText(addDays(b.start,0),{day:'numeric',month:'long',year:'numeric'})}`:''}. Change any tab that was read wrong.</p>
  <div class="scroll"><table>${b.found.map((f,i)=>`<tr><td>${esc(f.name)}</td><td><select data-tab="${i}" id="i-tab${i}" aria-label="${esc(f.name)}">${Object.entries(KIND).map(([k,n])=>`<option value="${k}" ${k===f.kind?'selected':''}>${n}</option>`).join('')}</select></td><td>${f.kind==='skip'?'':f.n+' found'}</td></tr>`).join('')}</table></div>
  <div class="form" style="margin-top:14px"><label>Add to<select id="i-to"><option value="new">A new trip</option>${isSample(T())?'':`<option value="cur">${esc(T().name)}</option>`}</select></label><label id="i-nl">New trip name<input id="i-name" value="${esc(b.title||'Imported trip')}"></label></div>
  <p class="err" id="i-err" role="alert"></p><div class="tools"><button class="main" data-d="gobook">Put them on the map</button><button data-d="back">Back</button></div>`)}
@@ -372,14 +422,16 @@ async function place(list,{start,days,area='',events=[]}){
  if(area)try{const[a]=await find(area,null,1);if(a&&!near.has(''))near.set('',a)}catch{}
  // Hotels first: they tell which part of the world the other places in the same city tab are in.
  for(const p of[...ps].sort((a,b)=>!!b.stay-!!a.stay)){if(job.stop||fails>=3)break;$('pt').textContent=p.name;$('pb').value=i++;if(has(p))continue;
-  const n=near.get(g(p))||null,inner=/\(([^)]+)\)/.exec(p.name)?.[1],names=[...new Set([p.name.replace(/\s*\([^)]*\)/g,'').trim(),inner,p.name].filter(Boolean))],city=(p.addr||'').split(',').at(-1).trim();
-  const tries=[...names.flatMap(x=>[[x,p.addr,area],[x,city,area]]),...(n||p.stay?names.map(x=>[x]):[]),...(n?names.filter(x=>x.split(' ').length>2).map(x=>[x.split(' ').slice(0,-1).join(' '),city]):[])].map(a=>[...new Set(a.filter(Boolean))].join(', '));
+  const n=near.get(g(p))||null,inner=/\(([^)]+)\)/.exec(p.name)?.[1],alias=p.addr&&!/[,\d]/.test(p.addr)&&p.grp?p.addr:'',street=alias?'':p.addr,names=[...new Set([p.name.replace(/\s*\([^)]*\)/g,'').trim(),inner,p.name,alias].filter(Boolean))],city=(street||'').split(',').at(-1).trim();
+  const tries=[...names.flatMap(x=>[[x,street,area],[x,city,area]]),...(n||p.stay?names.map(x=>[x]):[]),...(n?names.filter(x=>x.split(' ').length>2).map(x=>[x.split(' ').slice(0,-1).join(' '),city]):[])].map(a=>[...new Set(a.filter(Boolean))].join(', '));
   const use=(h,check)=>{Object.assign(p,{lat:h.lat,lng:h.lng,osm:check?null:h.osm,addr:p.addr||h.addr});if(h.hours&&!check&&!openKnown(p)&&!p.stay)p.hours=h.hours+(p.hours?', '+p.hours:'');if(check)p.check=check;else if(!near.has(g(p)))near.set(g(p),h)};
   try{for(const q of new Set(tries)){if(job.stop)break;const hs=await find(q,n,3);fails=0;const h=n?hs.find(h=>km(h,n)<150):hs[0];if(h&&(!p.addr||alike(names,h)||q===names[0])){use(h);break}}
    if(!has(p)&&p.addr){const plain=p.addr.normalize('NFKC').replace(/〒\s*[\d-]+\s*/,'').replace(/^日本、?/,'').replace(/[−–]/g,'-').replace(/丁目/g,'-');const[h]=await find([plain,area].filter(Boolean).join(', '),n,1);if(h&&(!n||km(h,n)<150))use(h,'area')}}catch{fails++}}
  for(const k of new Set(ps.map(g))){const on=ps.filter(p=>has(p)&&g(p)===k),mid=c=>on.map(p=>p[c]).sort((a,b)=>a-b)[on.length>>1];if(on.length<4)continue;
   const c={lat:mid('lat'),lng:mid('lng')},ds=on.map(p=>km(p,c)).sort((a,b)=>a-b)[on.length>>1];on.forEach(p=>{if(km(p,c)>Math.max(150,ds*6))p.check=true})}
- const add=t=>{t.places.push(...ps);t.events=[...(t.events||[]),...events];for(let d=1;d<=t.days;d++)setOrder(t,onDay(t,d).sort((a,b)=>Core.windowOf(a).a-Core.windowOf(b).a))};
+ const add=t=>{t.places.push(...ps);t.events=[...(t.events||[]),...events];for(let d=1;d<=t.days;d++){setOrder(t,onDay(t,d).sort((a,b)=>Core.windowOf(a).a-Core.windowOf(b).a));
+   // Leave early enough for a first stop that has a set time.
+   const r=Core.schedule(t,d,onDay(t,d)).rows[0];if(r&&fixed(r.p)&&r.off>0&&!t.starts[d])t.starts[d]=hm(Math.max(0,Math.floor((Core.toMin(r.p.ideal)-(r.leg?.min||0))/5)*5))}};
  if(to==='new'||!trip(into)){const t=newTrip({name,days:Math.max(1,days||3),...(start?{start}:{})});add(t);
   // Finding the places can take a minute, so keep them if saving fails.
   if(!await create(t)){open(`<h1 id="dlgh">Not saved yet</h1><p>Your places were found, but the trip could not be saved.</p><div class="tools"><button class="main" data-d="again">Try again</button></div>`);D={kind:'retry',go:async()=>{if(await create(t))done()}};return}}
@@ -408,6 +460,7 @@ dlg.onclick=async e=>{const b=e.target.closest('[data-d]');if(!b)return;const t=
     safe.events=(Array.isArray(j.events)?j.events:[]).filter(e=>D8.test(e?.date)).map(e=>({date:e.date,time:String(e.time||''),text:String(e.text||'')}));
     for(const[k,l]of Object.entries(j.legs||{})){const[a,b]=k.split('>');if(ids.has(a)&&ids.has(b)&&MODES[l?.mode])safe.legs[ids.get(a)+'>'+ids.get(b)]={mode:l.mode,...(n(l.min)!=null?{min:l.min}:{})}}
     for(const[d,v]of Object.entries(j.starts||{}))if(+d>0&&/^\d\d:\d\d$/.test(v))safe.starts[+d]=v;
+    for(const[d,v]of Object.entries(j.base||{}))if(+d>0&&ids.has(v))safe.base[+d]=ids.get(v);
     create(safe).then(ok=>{if(ok){view='all';dlg.close();render()}})}catch{toast('That file is not a trip backup.')}});break;
   case'drop':if(!b.dataset.sure){b.dataset.sure=1;b.className='err';b.textContent=M.get(t.id).group_id?'Delete it for everyone?':'Really delete it?';break}
    if(await api('DELETE','/api/trips/'+t.id,null,'The trip could not be deleted.')){forget(t.id);dlg.close();render();toast('Trip deleted.')}}};

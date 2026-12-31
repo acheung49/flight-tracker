@@ -39,6 +39,22 @@ eq('hours',C.optimise(t,1,ps,'hours')[0].id,'m');eq('ideal',C.optimise(t,1,ps,'i
 // grouping: 3 clusters, one closed on Monday (day 1)
 const cl=[[38.70,-9.2],[38.8,-9.0],[38.6,-9.4]].flatMap(([a,b],k)=>[0,1,2].map(i=>({...mk('g'+k+i,b+i*.002),lat:a,hours:k===0?'Tu-Su 09:00-18:00':''})));t=T(cl);const g=C.group(t,cl,3);
 eq('group',[0,1,2].map(k=>new Set([0,1,2].map(i=>g.get('g'+k+i))).size),[1,1,1]);eq('group closed',g.get('g00')!==1,true);
+// an older style of trip workbook: Name + Location tabs, hotels by "Location", and an hourly calendar with every hour filled in
+{const day=(...c)=>c,book=[{name:'Stays',rows:[['Start date','Check-in Time','End date','Check-out Time','Location','City'],['2026-06-01','15:00','2026-06-03','11:00','Hotel Alpha','Rome (6/1-6/3)']]},
+ {name:'Rome (61-63)',rows:[['Name','Location','Description','Accommodation','Walk Time','Category','Person','Notes'],['Castle garden','Royal Castle Garden','Park','Hotel Alpha','4 mins','Sights','Sam','Go early'],['Dotonburi','Dōtonbori','Street','','','Food','',''],['Old Mill','','','','','Food','','']]},
+ {name:'Plan',rows:[['','2026-06-01','2026-06-02','2026-06-03','','2026-06-02'],['08:00','Monday','Tuesday','Wednesday','','Our old plan:'],['09:00','Travel to Rome','Castle garden (10 min walk)','','','Zoo'],['10:00','Head to castle garden','Castle garden (leave by 11)','','','Zoo'],['11:00','Dinner at Old Mill','Lunch','','',''],['12:00','Curry Castle Garden Shop','Dotonbori + Noodles','','',''],['13:00','Hair appt?','Dotonbori','','',''],['22:00','Sleep','Sleep','Sleep','','']]},
+ {name:'Older plan',rows:[['','2026-06-01','2026-06-02'],['09:00','Zoo','Zoo'],['10:00','Zoo','Zoo'],['11:00','','']]}],b=C.readBook(book),at=n=>b.places.filter(p=>p.name===n).map(p=>[p.day,p.ideal,p.dur]);
+ eq('tabs',b.found.map(f=>f.kind),['hotels','places','calendar','calendar']);eq('hotel',b.stays.map(p=>[p.name,p.stay.in,p.stay.out,p.grp]),[['Hotel Alpha','2026-06-01','2026-06-03','Rome (61-63)']]);
+ eq('hours in a row are one stop, less the way to the next',at('Castle garden'),[[2,'09:00',90]]);eq('spelled differently',at('Dotonburi'),[[2,'12:00',120]]);eq('meal at a place',at('Old Mill'),[[1,'11:00',60]]);
+ eq('similar name is another place',at('Curry Castle Garden Shop').length,1);eq('old plans left out',at('Zoo'),[]);
+ eq('notes',b.places[0].notes,'Park • Go early • 10 min walk • leave by 11');eq('map name',b.places[0].addr,'Royal Castle Garden');
+ eq('plans become day notes',b.events.map(e=>e.date.slice(8)+' '+e.text),['01 Travel to Rome','01 Head to castle garden','01 Hair appt?','02 Lunch']);eq('days',b.days,3)}
+// kinds, what is close by, and a hotel picked by hand
+eq('kinds',['Food','Sight Seeing','Activity','Shopping','Theme park','Coffee shop','',undefined].map(type=>C.catOf({type})),['food','sights','activity','shop','activity','food','','']);
+{const at=(id,lng,o={})=>({id,name:id,lat:38.7,lng,day:1,hours:'',ideal:'any',dur:30,...o}),near=C.nearby([at('a',-9.2),at('b',-9.1)],[at('far',-9.0),at('close',-9.101),{id:'none',lat:null}]);
+ eq('nearest first',near.map(x=>[x.p.id,x.near?.n]),[['close',2],['far',2],['none',undefined]]);
+ const h=(id,a,b)=>at(id,-9.3,{stay:{in:a,out:b}}),t={start:'2027-02-01',days:2,starts:{},legs:{},base:{},places:[h('h1','2027-02-01','2027-02-03'),h('h2','2027-02-01','2027-02-03')]};
+ eq('hotel by dates',C.bases(t,2).from.id,'h1');t.base={2:'h2'};eq('hotel by hand',[C.bases(t,2).from.id,C.bases(t,2).to.id,C.bases(t,1).to.id],['h2','h2','h1']);t.base={2:'gone'};eq('picked hotel removed',C.bases(t,2).from.id,'h1')}
 // merging: two people start from the same copy
 {const J=o=>JSON.parse(JSON.stringify(o)),P=(id,o={})=>({id,name:id,day:1,notes:'',...o}),base={name:'Trip',start:'2027-02-01',days:3,starts:{},legs:{},events:[{date:'2027-02-01',time:'',text:'Fly'}],places:[P('a'),P('b'),P('c')]};
  const edit=f=>{const x=J(base);f(x);return x},names=t=>t.places.map(p=>p.id).join('');

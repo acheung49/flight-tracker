@@ -9,7 +9,7 @@ from tracker.app import app
 from test_app import client_for
 
 ROOT = Path(__file__).resolve().parent.parent
-PLAN = {"name": "Test trip", "start": "2027-02-01", "days": 3, "dayStart": "09:00", "starts": {"2": "10:30"}, "far": "transit",
+PLAN = {"name": "Test trip", "start": "2027-02-01", "days": 3, "dayStart": "09:00", "starts": {"2": "10:30"}, "base": {"2": "b"}, "far": "transit",
         "walkMax": 1.5, "legs": {"a>b": {"mode": "walk", "min": 12}}, "events": [{"date": "2027-02-01", "time": "08:15", "text": "Train"}],
         "places": [{"id": "a", "type": "Museum", "name": "First", "addr": "", "lat": 35.0, "lng": 135.5, "day": 1, "hours": "09:00-17:00",
                     "ideal": "morning", "dur": 60, "notes": "", "must": True},
@@ -111,13 +111,13 @@ def test_leaving_or_deleting_the_group(family):
 def test_only_known_fields_are_kept(family):
     ann = family[0]
     bad = '"><img src=x onerror=alert(1)>'
-    t = make(ann, start="2027-02-01", days=10**400, dayStart=bad, far=bad, walkMax="x", extra=bad, starts={"1": bad, bad: "09:00"},
+    t = make(ann, start="2027-02-01", days=10**400, dayStart=bad, far=bad, walkMax="x", extra=bad, starts={"1": bad, bad: "09:00"}, base={"1": bad, bad: "a", "2": ["a"]},
              legs={"a>b": {"mode": bad}, "a>" + bad: {"mode": "walk"}}, events=[{"date": bad, "text": "x"}, {"date": "2027-02-01", "time": bad}],
              places=[{"id": bad, "name": "no"}, "no", {"id": "a", "name": bad, "ideal": bad, "osm": bad, "check": bad, "lat": 999, "lng": 1,
                                                        "dur": None, "day": -4, "stay": {"in": bad, "out": "2027-02-02"}, "x": bad}])["data"]
     assert t["places"] == [{"id": "a", "type": "", "name": bad, "addr": "", "lat": None, "lng": None, "day": 0, "hours": "",
                             "ideal": "any", "dur": 60, "notes": ""}]  # names are free text; the page escapes them
-    assert (t["days"], t["dayStart"], t["far"], t["walkMax"], t["starts"], t["legs"]) == (3, "09:00", "transit", 1.5, {}, {})
+    assert (t["days"], t["dayStart"], t["far"], t["walkMax"], t["starts"], t["base"], t["legs"]) == (3, "09:00", "transit", 1.5, {}, {}, {})
     assert t["events"] == [{"date": "2027-02-01", "time": "", "text": ""}] and "extra" not in t
     for junk in (None, [], {}, {"start": "soon", "places": []}, {"start": "2027-02-01", "places": "x"}):
         assert ann.post("/api/trips", json={"data": junk}).status_code == 422

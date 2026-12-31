@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
 <link rel="icon" href="/static/icon-192.png">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css" integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous">
-<link rel="stylesheet" href="/static/planner.css?v=1">
+<link rel="stylesheet" href="/static/planner.css?v=2">
 </head><body data-user="{{ user.id }}">
 <div id="app">
  <section id="panel" aria-label="Itinerary">
@@ -29,14 +29,14 @@
  </section>
  <section id="mapbox" aria-label="Map">
   <div id="map"></div>
-  <button id="pinmode" aria-pressed="false">Drop a pin</button>
+  <div id="maptop"><button id="pinmode" aria-pressed="false">Drop a pin</button><div id="chips" role="group" aria-label="Show on the map"></div></div>
   <div id="nomap" hidden><p>The map could not load. Check your internet connection and reload. Your itinerary still works.</p></div>
  </section>
 </div>
 <dialog id="dlg" aria-labelledby="dlgh"><div id="dlgbody"></div></dialog>
 <div id="toast" role="status" hidden></div>
 
-<script src="/static/planner-core.js?v=1"></script>
+<script src="/static/planner-core.js?v=3"></script>
 <script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js" integrity="sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF" crossorigin="anonymous"></script>
-<script src="/static/planner.js?v=1"></script>
+<script src="/static/planner.js?v=3"></script>
 </body></html>

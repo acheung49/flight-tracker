@@ -70,7 +70,9 @@ function leg(trip,a,b){
  return{mode,auto:!o.mode,km:d,min:o.min!=null?o.min:Math.max(1,Math.round(d/SPEED[mode][0]*60+SPEED[mode][1])),set:o.min!=null}}
 function windowOf(p){const t=/^\d/.test(p.ideal||'')?toMin(p.ideal):null;if(t!=null)return{a:t,b:t+15,fixed:true};const w=IDEAL[p.ideal]||IDEAL.any;return{a:w[1],b:w[2],any:w===IDEAL.any}}
 /* Hotels carry check-in and check-out dates: a day starts where you woke up and ends where you sleep. */
-function bases(trip,day){const d=iso(addDays(trip.start,day-1)),h=trip.places.filter(p=>p.stay&&has(p));return{from:h.find(p=>p.stay.in<d&&d<=p.stay.out)||null,to:h.find(p=>p.stay.in<=d&&d<p.stay.out)||null}}
+function bases(trip,day){const d=iso(addDays(trip.start,day-1)),h=trip.places.filter(p=>p.stay&&has(p)),set=h.find(p=>p.id===trip.base?.[day]);
+ if(set)return{from:set,to:set,set:true}; // chosen by hand for this day
+ return{from:h.find(p=>p.stay.in<d&&d<=p.stay.out)||null,to:h.find(p=>p.stay.in<=d&&d<p.stay.out)||null}}
 /* A day with a flight or a change of hotel. */
 const busy=(trip,day)=>{const d=iso(addDays(trip.start,day-1)),b=bases(trip,day);return(trip.events||[]).some(e=>e.date===d)||trip.places.some(p=>p.stay)&&b.from!==b.to};
 const startOf=(trip,day)=>toMin(trip.starts?.[day]||trip.dayStart)??540;
@@ -90,12 +92,12 @@ function schedule(trip,day,stops,routed){
     if(!iv){closed=true;issues.push('Closes at '+show(h[h.length-1][1])+', before you arrive')}
     else{begin=Math.max(begin,iv[0]);if(begin+p.dur>iv[1]){over=begin+p.dur-iv[1];issues.push('Closes at '+show(iv[1])+', '+over+' min short')}}}}
   const off=w.any?0:begin<w.a?w.a-begin:Math.max(0,begin-w.b);
-  if(w.fixed&&off>0)issues.push('Later than your '+show(toMin(p.ideal))+' time');
+  if(w.fixed&&off>15)issues.push('Later than your '+show(toMin(p.ideal))+' time');
   if(!has(p))issues.push('Not on the map yet');
   rows.push({p,leg:l,arrive,begin,end:begin+p.dur,wait:begin-arrive,hours:h,closed,over,off,early:begin<w.a,issues});
   t=begin+p.dur;if(has(p))prev=p});
  const back=stops.length&&home&&prev&&prev!==home?L(prev,home):null;if(back){t+=back.min;travel+=back.min;dist+=back.km}
- return{date,rows,back,base,home,end:t,travel,km:dist,issues:rows.reduce((n,r)=>n+(r.closed||r.over>0||(r.p.ideal&&/^\d/.test(r.p.ideal)&&r.off>0)?1:0),0)}}
+ return{date,rows,back,base,home,end:t,travel,km:dist,issues:rows.reduce((n,r)=>n+(r.closed||r.over>0||(r.p.ideal&&/^\d/.test(r.p.ideal)&&r.off>15)?1:0),0)}}
 
 const WEIGHT={distance:{k:1},hours:{t:.3,h:1,w:.6},ideal:{t:.3,h:.5,i:1,w:.05},smart:{t:1,h:1,i:.7,w:.4}};
 function cost(trip,day,stops,mode){const w=WEIGHT[mode],s=schedule(trip,day,stops);let c=(w.k||0)*s.km*100+(w.t||0)*s.travel;
@@ -156,6 +158,9 @@ function mapColumns(rows){
   const n=used.size;if(n>best.n&&(n>1||r.filter(Boolean).length===1&&used.has('name')&&ri===0))best={head:ri,map,n}});
  if(best.head<0){const w=rows[0]?.length||0;return{head:-1,map:Array.from({length:w},(_,i)=>i?'':'name')}}
  if(!best.map.includes('name')){const i=best.map.findIndex(x=>x==='address');if(i>=0)best.map[i]='name';else{const j=best.map.indexOf('');if(j>=0)best.map[j]='name'}}
+ // "Name" is what people call it and "Location" how the map knows it, whichever comes first.
+ const h=rows[best.head].map(c=>clean(c).toLowerCase()),n=h.indexOf('name'),l=h.findIndex(c=>/^(location|maps? name|place)$/.test(c));
+ if(n>=0&&l>=0&&!best.map.includes('address')&&['name',''].includes(best.map[n])&&['name',''].includes(best.map[l])){best.map[n]='name';best.map[l]='address'}
  return best}
 function parseDate(s,year){s=(s||'').trim();let m;
  const mk=(y,mo,d)=>{const x=new Date(y,mo-1,d);return x.getMonth()===mo-1?iso(x):null};
@@ -180,7 +185,7 @@ function rowsToPlaces(rows,head,map,opt){
  for(const r of rows.slice(head+1)){const g=k=>at(k)<0?'':r[at(k)]||'';
   let raw=g('day');if(raw)last=raw;else if(opt.fill)raw=last;
   const name=g('name')||(g('link')?'':g('address'));if(!name)continue;
-  const notes=g('notes'),shut=/\bclosed\s+(?:on\s+)?((?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?(?:\s*(?:[\/,&]|and)\s*)?)+)/i.exec(notes);
+  const more=opt.allNotes?(rows[head]||[]).flatMap((c,i)=>!map[i]&&/^(notes?|comments?)$/i.test(clean(c))&&r[i]?[r[i]]:[]):[],notes=[g('notes'),...more].filter(Boolean).join(' • '),shut=/\bclosed\s+(?:on\s+)?((?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?(?:\s*(?:[\/,&]|and)\s*)?)+)/i.exec(notes);
   const lat=parseFloat(g('lat')),lng=parseFloat(g('lng')),ok=Math.abs(lat)<=90&&Math.abs(lng)<=180,l=fromLink(Object.values(r).join(' '))||{};
   const hours=g('hours')||(g('open')&&g('close')?g('open')+'-'+g('close'):shut?'Closed '+shut[1].trim():'');
   days.push(raw);const book=/need|to book|🔴|not booked|^no$/i.test(g('booking'));out.push({name:fromName(name),type:g('type'),...(/must|high|⭐/i.test(g('priority'))?{must:true}:{}),...(book?{book:true}:{}),addr:g('name')?g('address'):'',lat:ok?lat:l.lat??null,lng:ok?lng:l.lng??null,hours,ideal:g('time')?parseIdeal(g('time')):noteIdeal(notes),dur:parseDur(g('dur'))||60,notes,day:0})}
@@ -192,51 +197,92 @@ function rowsToPlaces(rows,head,map,opt){
  out.forEach((p,i)=>{const d=of.get(days[i])||0;p.day=d>60?0:d});
  return{places:out,start,days:Math.max(0,...out.map(p=>p.day))}}
 /* ---------- Whole workbooks: each tab is recognised by its headings, never by its name or position ---------- */
-const norm=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+const norm=s=>String(s||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
 const timeIn=s=>{const m=/(\d{1,2}:\d{2})\s*([ap]m)?/i.exec(s||'');const t=m&&toMin(m[1]+(m[2]||''));return t==null?null:hm(t)};
 const PLACEY=/\b(place|places|attractions?|activity|activities|sights?|spots?|restaurants?|venue|destination|location|landmark|things to do)\b/,MONEY=/\b(paid|owes?|amount|balance|venmo|split|payer|currency)\b/;
 function kindOf(rows,year){
  for(let i=0;i<Math.min(rows.length,12);i++){const t=rows[i].map(c=>c.length>60?'':clean(c).toLowerCase()),any=re=>t.some(c=>re.test(c));
   if(t.filter(Boolean).length<2||any(MONEY))continue;
-  if(any(/check.?in/)&&any(/hotel|property|lodging|accommodation|airbnb|hostel/))return{kind:'hotels',head:i};
+  if(any(/check.?in/)&&(any(/hotel|property|lodging|accommodation|airbnb|hostel/)||any(/check.?out/)&&any(/^(location|name|place)$/)))return{kind:'hotels',head:i};
   if(any(/depart/)&&any(/arriv/))return{kind:'transit',head:i};
   if(rows[i].slice(1).filter(c=>c.length<30&&parseDate(c,year)).length>=2&&rows.slice(i+1).filter(r=>toMin(r[0])!=null).length>=3)return{kind:'calendar',head:i}}
  const m=mapColumns(rows),h=m.head>=0?rows[m.head].map(c=>clean(c).toLowerCase()):[];
- if(m.head>=0&&!h.some(c=>MONEY.test(c))&&m.map.filter(Boolean).length>=2&&PLACEY.test(h[m.map.indexOf('name')]))return{kind:'places',head:m.head,map:m.map};
+ if(m.head>=0&&!h.some(c=>MONEY.test(c))&&m.map.filter(Boolean).length>=2&&(PLACEY.test(h[m.map.indexOf('name')])||/^(name|title)$/.test(h[m.map.indexOf('name')])&&m.map.includes('type')&&(m.map.includes('address')||m.map.includes('link'))))return{kind:'places',head:m.head,map:m.map};
  return{kind:'skip',head:-1}}
+/* Calendars mix places with plans. These are kept as notes on the day, or left out when they say nothing. */
+const IDLE=/^(sleep|sleeping|home|hotel|rest|nap|(mon|tues|wednes|thurs|fri|satur|sun)day|.{0,30}:)$/i;
+const PLAN=/^(breakfast|brunch|lunch|dinner|snacks?|drinks|food|shopping|free( time| day)?|chill|relax|explore|pack|tbd|buffer)\b[\s\W]*(\/|\+|at|with|w\/|for|on|$)|^(travel|transit|transfer|head|go|going|leave|drop|pick ?up|check.?(in|out)|meet|hang|wait|return|airport|pack|call|facetime|buy|get|random)\b(?! go)|^arrive \+|\b(class|lesson|concert|appt|appointment)\b|\bw\/|\b(shinkansen|train|bus|flight|ferry) to\b|^any /i;
+/* "Fuunji (Tsukemen) reservation @ 8" is the place "Fuunji"; the rest becomes its note. */
+function splitTitle(s){const extra=[];
+ let n=s.replace(/\(([^)]*)\)?/g,(_,x)=>{extra.push(x.trim());return' '}).replace(/\s+(?:-\s*(?:breakfast|brunch|lunch|dinner)\s*)?(?:(?:reservation|reserved|leave (?:by|before))\b.*|@\s*\d.*)$/i,x=>{extra.push(x.trim().replace(/^-\s*/,''));return''});
+ n=n.replace(/^(breakfast|brunch|lunch|dinner|drinks|coffee|visit|see|tour|explore)\s*[:–-]\s*/i,'').replace(/^get there at \d{1,2}(:\d\d)?\s*([ap]m)?\s+/i,x=>{extra.push(x.trim());return''}).replace(/^(explore|visit|see|tour)\s+(?=\S)/i,'').replace(/^(eat|eating|skiing|hiking|biking|shopping|walk|swim(ming)?|dinner|lunch|breakfast) (at|in|around)\s+/i,'');
+ return{name:n.replace(/\s+/g,' ').trim()||s,extra:extra.filter(Boolean)}}
 function readBook(sheets,force={}){
  const label=re=>{for(const{rows}of sheets)for(const r of rows.slice(0,40)){const i=r.findIndex(c=>re.test(clean(c)));if(i>=0){const v=r.slice(i+1).find(Boolean);if(v)return v}}return''};
  let start=parseDate(label(/^(trip )?start( date)?:?$/i)||'',new Date().getFullYear()),end=parseDate(label(/^(trip )?end( date)?:?$/i)||'',new Date().getFullYear());
  const year=start?+start.slice(0,4):new Date().getFullYear(),places=[],stays=[],events=[],found=[],cal=[];
  const tabs=sheets.map(s=>{const k=kindOf(s.rows,year),f=force[s.name];return{s,...(f&&f!==k.kind?{kind:f,head:f==='places'?mapColumns(s.rows).head:Math.max(0,k.head),map:mapColumns(s.rows).map}:k),n:0}});
  const col=(h,...res)=>{for(const re of res){const i=h.findIndex(c=>re.test(c));if(i>=0)return i}return-1},heads=t=>(t.s.rows[t.head]||[]).map(c=>clean(c).toLowerCase());
- for(const t of tabs.filter(t=>t.kind==='hotels')){const h=heads(t),n=col(h,/hotel|property|lodging|accommodation|name/),a=col(h,/check.?in( date)?$/),b=col(h,/check.?out( date)?$/),ad=col(h,/address/),c=col(h,/city|area|town/),no=col(h,/note|conf/);
-  for(const r of t.s.rows.slice(t.head+1)){const i=parseDate(r[a],year),o=parseDate(r[b],year);if(n<0||!r[n]||!i||!o)continue;t.n++;stays.push({name:r[n],addr:r[ad]||'',grp:r[c]||'',stay:{in:i,out:o},lat:null,lng:null,hours:'',ideal:'any',dur:0,notes:r[no]||'',day:0})}}
+ // "Tokyo 2/16-2/18" in the hotel list and a tab called "Tokyo 216-218" are the same place.
+ const cityTab=c=>c?sheets.find(s=>norm(s.name)===norm(c))?.name||c:'';
+ for(const t of tabs.filter(t=>t.kind==='hotels')){const h=heads(t),n=col(h,/hotel|property|lodging|accommodation|name/,/^(location|place)$/),a=col(h,/check.?in( date)?$/,/^(start( date)?|from)$/),b=col(h,/check.?out( date)?$/,/^(end( date)?|to|until)$/),ad=col(h,/address/),c=col(h,/city|area|town/),no=col(h,/note|conf/);
+  for(const r of t.s.rows.slice(t.head+1)){const i=parseDate(r[a],year),o=parseDate(r[b],year);if(n<0||!r[n]||!i||!o)continue;t.n++;stays.push({name:r[n],addr:r[ad]||'',grp:cityTab(r[c]),stay:{in:i,out:o},lat:null,lng:null,hours:'',ideal:'any',dur:0,notes:r[no]||'',day:0})}}
  const hot=new Set(stays.map(p=>norm(p.name))),byName=new Map();
  // The tab with the most detail wins; a place listed again elsewhere is not added twice.
  for(const t of tabs.filter(t=>t.kind==='places').sort((a,b)=>b.map.filter(Boolean).length-a.map.filter(Boolean).length)){
-  const got=rowsToPlaces(t.s.rows,t.head,t.map,{fill:false,year});if(got.start&&!start)start=got.start;
+  const got=rowsToPlaces(t.s.rows,t.head,t.map,{fill:false,year,allNotes:true});if(got.start&&!start)start=got.start;
   for(const p of got.places){const k=norm(p.name);if(!k||hot.has(k)||byName.has(k))continue;p.grp=t.s.name;if(p.day&&got.start)p.date=iso(addDays(got.start,p.day-1));byName.set(k,p);places.push(p);t.n++}}
  for(const t of tabs.filter(t=>t.kind==='transit')){const h=heads(t),f=col(h,/start|from|origin/),to=col(h,/final|destination|^to\b/),d=col(h,/depart/),a=col(h,/arriv/),ty=col(h,/type|mode/),nu=col(h,/#|number|flight|train/);
   for(const r of t.s.rows.slice(t.head+1)){const dd=parseDate(r[d],year),ad=parseDate(r[a],year);if(!dd)continue;t.n++;const what=[clean(r[ty]),r[nu]].filter(Boolean).join(' '),at=timeIn(r[a]);
    events.push({date:dd,time:timeIn(r[d])||'',text:`${what}: ${r[f]||''} to ${r[to]||''}${ad===dd&&at?', arrives '+at:''}`});if(ad&&ad!==dd)events.push({date:ad,time:at||'',text:`${what} arrives at ${r[to]||''}`})}}
  const hasTransit=events.length>0;
- for(const t of tabs.filter(t=>t.kind==='calendar')){const dates=t.s.rows[t.head].map((c,i)=>i?parseDate(c,year):null);dates.filter(Boolean).forEach(d=>cal.push(d));
-  for(const r of t.s.rows.slice(t.head+1)){const m=toMin(r[0]);if(m==null)continue;
-   r.forEach((c,i)=>{if(!i||!dates[i]||!c)return;const[one,...rest]=c.split('\n'),title=clean(one),notes=rest.map(x=>x.replace(/^note:\s*/i,'')).join(' ').trim();if(!title)return;t.n++;
+ const seen=new Set(),filled=new Set();
+ for(const t of tabs.filter(t=>t.kind==='calendar')){
+  const head=t.s.rows[t.head],body=t.s.rows.slice(t.head+1).filter(r=>toMin(r[0])!=null),mins=body.map(r=>toMin(r[0])),dates=head.map((c,i)=>i?parseDate(c,year):null),used=[],len=Math.min(60,...mins.slice(1).map((m,k)=>(m-mins[k]+1440)%1440).filter(Boolean));
+  dates.forEach((day,i)=>{if(!day||dates.indexOf(day)!==i||filled.has(day))return; // a date shown again, further right or in a later tab, is an old plan
+   // The same thing in cells one below the other is one longer stop.
+   const blocks=[];let open=null;
+   body.forEach((r,k)=>{const c=r[i];if(!c){open=null;return}const[one,...rest]=c.split('\n'),title=clean(one);if(!title){open=null;return}
+    const{name,extra}=splitTitle(title),notes=rest.map(x=>x.replace(/^note:\s*/i,'')).join(' ').trim(),id=norm(name);
+    if(open&&open.id===id){open.dur+=len;open.cells++;for(const x of[...extra,notes])if(x&&!open.extra.includes(x))open.extra.push(x);return}
+    blocks.push(open={id,title,name,extra:[...extra,notes].filter(Boolean),m:mins[k],small:mins[k]<300&&k>0&&mins[k]<mins[0],dur:len,cells:1})});
+   // Hours filled back to back include the way to the next stop, so take that off the stay.
+   blocks.forEach((b,j)=>{const nx=blocks[j+1];b.stay=b.dur;if(b.cells<2||!nx||IDLE.test(nx.title)||(nx.m-b.m+1440)%1440!==b.dur)return;
+    const go=/(\d+)\s*(?:hour|hr)?s?\s*(?:min)?\w*\s*(travel|walk|bus|train|drive)/i.exec(nx.title),n=go?+go[1]*(/\d\s*h/i.test(go[0])?60:1):30;b.stay=Math.max(30,Math.round((b.dur-Math.max(15,n))/5)*5)});
+   for(const b of blocks){
+    if(IDLE.test(b.title))continue;
+    if(!used.includes(day))used.push(day);
     // Small hours at the foot of a day's column belong to the next date.
-    const date=m<300&&t.s.rows.slice(t.head+1).find(r=>toMin(r[0])!=null)[0]!==r[0]?iso(addDays(dates[i],1)):dates[i];
-    if(/^check.?(in|out)\b/i.test(title))return;
-    if(/^(depart|arriv|flight|fly|train|land)/i.test(title)){if(!hasTransit)events.push({date,time:hm(m),text:title});return}
-    const name=title.replace(/^(breakfast|brunch|lunch|dinner|drinks|coffee|visit|see|tour|explore)\s*[:–-]\s*/i,''),k=norm(name.replace(/\([^)]*\)/g,'')),fit=(a,b)=>a===b||Math.min(a.length,b.length)>=5&&(a.includes(b)||b.includes(a));
-    let p=places.find(p=>norm(p.name)===k)||places.find(p=>fit(norm(p.name),k)||fit(norm(p.name.replace(/\([^)]*\)/g,'')),k));
-    if(!p||p.date&&(p.date!==date||p.ideal!==hm(m))){const h=stays.find(h=>h.stay.in<=date&&date<h.stay.out),q=p;p={...(q||{name,addr:'',lat:null,lng:null,hours:'',dur:60,grp:h?.grp||''}),notes};places.push(p)}
-    p.date=date;p.ideal=hm(m);if(notes&&!p.notes.includes(notes))p.notes=[p.notes,notes].filter(Boolean).join(' • ')})}}
+    const date=b.small?iso(addDays(day,1)):day,m=b.m,notes=b.extra.join(' • ');
+    if(/^check.?(in|out)\b/i.test(b.title))continue;
+    const once=date+m+b.id;if(seen.has(once))continue;seen.add(once);
+    if(/^(depart|arriv(?!e \+)|flight|fly|train|land)/i.test(b.title)){if(!hasTransit){t.n++;events.push({date,time:hm(m),text:b.title})}continue}
+    t.n++;
+    const known=p=>[p.name,p.name.replace(/\([^)]*\)/g,''),/[,\d]/.test(p.addr)?'':p.addr].map(norm).filter(Boolean),k=b.id;
+    // Part of a longer name counts only from its start, so "Go Go Curry Shinjuku Gyoen" isn't the park.
+    const fit=(a,c)=>Math.min(a.length,c.length)>=5&&(a.startsWith(c)||c.startsWith(a)||Math.min(a.length,c.length)/Math.max(a.length,c.length)>=.6&&(a.includes(c)||c.includes(a)));
+    const moving=/^(travel|head|drop|wait|meet)\b/i.test(b.name);let p=moving?null:places.find(p=>known(p).includes(k))||places.find(p=>known(p).some(x=>fit(x,k)));
+    if(moving||!p&&PLAN.test(b.name)){events.push({date,time:hm(m),text:[b.title,...b.extra.filter(x=>!b.title.includes(x))].join(' • ')});continue}
+    const on=p&&places.find(q=>q.date===date&&q.until===m&&norm(q.name)===norm(p.name));
+    if(on){on.dur=Math.min(720,m-toMin(on.ideal)+b.stay);if(notes&&!on.notes.includes(notes))on.notes=[on.notes,notes].filter(Boolean).join(' • ');on.until=m+b.dur;continue}
+    if(!p||p.date&&(p.date!==date||p.ideal!==hm(m))){const h=stays.find(h=>h.stay.in<=date&&date<h.stay.out),q=p;p={...(q||{name:b.name,addr:'',lat:null,lng:null,hours:'',dur:60,grp:h?.grp||''}),notes};places.push(p)}
+    if(b.cells>1)p.dur=Math.min(720,b.stay);
+    p.until=m+b.dur;p.date=date;p.ideal=hm(m);if(notes&&!p.notes.includes(notes))p.notes=[p.notes,notes].filter(Boolean).join(' • ')}});
+  // Empty columns before and after the trip don't make it longer.
+  used.forEach(d=>filled.add(d));used.length?cal.push(...used):cal.push(...dates.filter(Boolean))}
  const all=[...stays.flatMap(p=>[p.stay.in,p.stay.out]),...places.map(p=>p.date),...events.map(e=>e.date),...cal].filter(Boolean).sort();
  start=start||all[0]||null;const last=[end,all.at(-1)].filter(Boolean).sort().at(-1);const diff=d=>Math.round((addDays(d,0)-addDays(start,0))/864e5)+1;
- places.forEach(p=>{if(p.date){const d=diff(p.date);p.day=d>=1&&d<=60?d:0;delete p.date}});
+ places.forEach(p=>{if(p.date){const d=diff(p.date);p.day=d>=1&&d<=60?d:0;delete p.date;delete p.until}});
  tabs.forEach(t=>found.push({name:t.s.name,kind:t.kind,n:t.n}));
  return{title:label(/^trip name:?$/i),start,days:start&&last?Math.min(60,Math.max(1,diff(last))):Math.max(0,...places.map(p=>p.day)),found,places,stays,events}}
+
+/* Sheets and map services use many words for the same few kinds of place. */
+const CATS={food:['🍽️','Food',/food|restaurant|caf[eé]|coffee|bar\b|pub|bakery|dessert|drink|eat|dining|breakfast|lunch|dinner|snack|ice.?cream/],shop:['🛍️','Shop',/shop|store|mall|market|retail|outlet/],activity:['⚡','Activity',/activit|experience|tour|class|theme|amusement|sport|show|entertain|nightlife|leisure|zoo|aquarium/],sights:['🎯','Sights',/sight|attraction|museum|temple|shrine|park|garden|landmark|view|historic|castle|monument|nature|gallery|church|tourism|beach/]};
+const catOf=p=>{const t=(p.type||'').toLowerCase();return t?Object.keys(CATS).find(k=>CATS[k][2].test(t))||'':''};
+/* Places that aren't on this day, nearest to one of its stops first. */
+function nearby(stops,others){
+ const on=stops.map((p,i)=>({p,n:i+1})).filter(x=>has(x.p));
+ return others.map(p=>{let best=null;if(has(p))for(const x of on){const d=km(p,x.p);if(!best||d<best.km)best={km:d,n:x.n,id:x.p.id}}return{p,near:best}}).sort((a,b)=>(a.near?a.near.km:1e9)-(b.near?b.near.km:1e9))}
 
 /* ---------- Two people, one trip ---------- */
 /* Same content, whatever order the fields come in. */
@@ -260,8 +306,8 @@ function merge(base,mine,theirs){
  const[lead,rest]=moved?[mine.places,theirs.places]:[theirs.places,mine.places],order=lead.map(p=>p.id).filter(id=>keep.has(id));
  rest.forEach((p,i)=>{if(!keep.has(p.id)||order.includes(p.id))return;let at=0;for(let j=i-1;j>=0;j--){const k=order.indexOf(rest[j].id);if(k>=0){at=k+1;break}}order.splice(at,0,p.id)});
  const key=e=>JSON.stringify(tidy(e)),keys=l=>new Set((l||[]).map(key)),be=keys(base.events),me=keys(mine.events),he=keys(theirs.events);
- return{...mergeFields(base,mine,theirs,['places','legs','starts','events']),places:order.map(id=>keep.get(id)),
-  legs:mergeFields(base.legs||{},mine.legs||{},theirs.legs||{}),starts:mergeFields(base.starts||{},mine.starts||{},theirs.starts||{}),
+ return{...mergeFields(base,mine,theirs,['places','legs','starts','base','events']),places:order.map(id=>keep.get(id)),
+  legs:mergeFields(base.legs||{},mine.legs||{},theirs.legs||{}),starts:mergeFields(base.starts||{},mine.starts||{},theirs.starts||{}),base:mergeFields(base.base||{},mine.base||{},theirs.base||{}),
   events:[...(theirs.events||[]).filter(e=>me.has(key(e))||!be.has(key(e))),...(mine.events||[]).filter(e=>!he.has(key(e))&&!be.has(key(e)))]}}
-return{same,merge,showAs,bases,busy,readBook,kindOf,clean,IDEAL,FIELDS,hm,toMin,iso,addDays,hoursOn,km,has,leg,windowOf,schedule,cost,optimise,group,parseTable,mapColumns,parseDate,parseDur,parseIdeal,fromLink,rowsToPlaces}})();
+return{CATS,catOf,nearby,same,merge,showAs,bases,busy,readBook,kindOf,clean,IDEAL,FIELDS,hm,toMin,iso,addDays,hoursOn,km,has,leg,windowOf,schedule,cost,optimise,group,parseTable,mapColumns,parseDate,parseDur,parseIdeal,fromLink,rowsToPlaces}})();
 if(typeof module!=='undefined')module.exports=Core;
